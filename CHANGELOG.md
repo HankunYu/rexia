@@ -7,6 +7,8 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 
 - Settings › Interface › Sidebar › Indentation: with the sidebar down a side,
@@ -18,6 +20,12 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The tab strip above the panes is snug around its tabs, which are all one
   width, and leaves out the session's name while the sidebar beside the panes
   shows it. Tabs along the top or bottom are all one width too.
+
+### Fixed
+
+- Programs that ask the terminal for its colors, or whether it's light or
+  dark, now see Rexia's terminal theme. Before, they saw the server's built-in
+  colors, so Neovim stayed dark after switching Rexia to a light theme.
 
 ### Security
 
@@ -172,7 +180,8 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Packages for Debian, Ubuntu, Fedora, openSUSE and Arch Linux, and an AppImage,
   for x86_64 and aarch64, installed with `curl -fsSL https://rexia.app/install.sh | sh`.
 
-[unreleased]: https://github.com/hackrdotsh/rexia/compare/v0.4.0...HEAD
+[unreleased]: https://github.com/hackrdotsh/rexia/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hackrdotsh/rexia/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hackrdotsh/rexia/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hackrdotsh/rexia/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/hackrdotsh/rexia/compare/v0.1.1...v0.2.0
