@@ -617,6 +617,10 @@ struct Ticket {
 struct Link {
     control: Option<Control>,
     tickets: HashMap<String, Ticket>,
+    /// Queues this connection's `set_theme` batches: see `Host::push_theme`.
+    theme_calls: Arc<tokio::sync::Mutex<()>>,
+    /// Counts theme changes, so a batch for a theme already replaced is dropped.
+    theme_version: u64,
 }
 
 type SharedLink = Arc<Mutex<Link>>;
@@ -856,7 +860,12 @@ impl Host {
                 *token = None;
                 control.close();
             })?;
-        self.link.lock().expect("link").control = Some(control.clone());
+        {
+            let mut link = self.link.lock().expect("link");
+            link.control = Some(control.clone());
+            // Theme calls stuck on the old connection must not hold up this one's.
+            link.theme_calls = Arc::default();
+        }
         self.shared.update(|m| m.connection = Connection::Connected);
         // Sizes chosen while disconnected apply now.
         let sizes: Vec<_> = self
@@ -866,6 +875,9 @@ impl Host {
             .collect();
         for (session, block, (cols, rows, cw, ch)) in sizes {
             let _ = resize(&control, &session, &block, cols, rows, cw, ch).await;
+        }
+        if self.theme.is_some() {
+            self.push_theme(self.worker_blocks());
         }
         if let Some(request) = self.keymap_request.clone() {
             self.fetch_keymap(&control, request).await;
@@ -1621,10 +1633,59 @@ impl Host {
     }
 
     fn set_theme(&mut self, theme: Option<TerminalTheme>) {
+        if self.theme == theme {
+            return;
+        }
         self.theme = theme.clone();
+        self.link.lock().expect("link").theme_version += 1;
         for worker in self.workers.values() {
             worker.pane.send(PaneCommand::Theme(theme.clone()));
         }
+        self.push_theme(self.worker_blocks());
+    }
+
+    /// Each worker's (session, block).
+    fn worker_blocks(&self) -> Vec<(String, String)> {
+        self.workers
+            .iter()
+            .map(|(block, w)| (w.session_id.clone(), block.clone()))
+            .collect()
+    }
+
+    /// Ask the server to use this client's theme for `blocks` too, so programs that query
+    /// the terminal's colors or light/dark scheme see it. The server applies it at once if
+    /// this client owns a block or no client does, and otherwise once this client takes it
+    /// over. Skipped while disconnected: connecting sends it again.
+    fn push_theme(&self, blocks: Vec<(String, String)>) {
+        let (control, calls, version) = {
+            let link = self.link.lock().expect("link");
+            let Some(control) = link.control.clone() else {
+                return;
+            };
+            (control, link.theme_calls.clone(), link.theme_version)
+        };
+        if blocks.is_empty() {
+            return;
+        }
+        let (link, theme) = (self.link.clone(), self.theme.clone());
+        // The server may run requests concurrently, so a batch waits for the replies (or
+        // timeouts) of the one before it: the lock queues batches in order, and a batch
+        // whose theme was replaced, or whose connection ended, meanwhile is dropped.
+        tokio::task::spawn_local(async move {
+            let _turn = calls.lock().await;
+            {
+                let link = link.lock().expect("link");
+                if link.theme_version != version || !Arc::ptr_eq(&link.theme_calls, &calls) {
+                    return;
+                }
+            }
+            futures_util::future::join_all(
+                blocks
+                    .iter()
+                    .map(|(session, block)| set_theme(&control, session, block, theme.as_ref())),
+            )
+            .await;
+        });
     }
 
     fn set_cursor(&mut self, shape: Option<CursorShape>) {
@@ -1702,6 +1763,7 @@ impl Host {
                 m.panes.remove(&id);
             });
         }
+        let mut themed = Vec::new();
         for block in &warm {
             if self.workers.contains_key(block) {
                 continue;
@@ -1714,6 +1776,7 @@ impl Host {
             };
             if let Some(theme) = &self.theme {
                 pane.send(PaneCommand::Theme(Some(theme.clone())));
+                themed.push((session_id.clone(), block.clone()));
             }
             if self.cursor.is_some() {
                 pane.send(PaneCommand::DefaultCursor(self.cursor));
@@ -1742,6 +1805,7 @@ impl Host {
                 },
             );
         }
+        self.push_theme(themed);
         self.update_owners();
         for (id, worker) in &mut self.workers {
             let shown = visible.contains(id);
@@ -1906,6 +1970,33 @@ async fn resize(
             &format!("{TERMINAL_CREATOR}.resize"),
             json!({"session_id": session, "block_id": block,
                 "args": {"columns": cols, "rows": rows, "cell_width_px": cell_width, "cell_height_px": cell_height}}),
+        )
+        .await?;
+    Ok(())
+}
+
+/// Set the server's default colors for `block`, or its built-in ones with no theme.
+/// The scheme is left to the server, which takes it from the background's brightness.
+async fn set_theme(
+    control: &Control,
+    session: &str,
+    block: &str,
+    theme: Option<&TerminalTheme>,
+) -> Result<()> {
+    let hex = |v: u32| format!("#{:06x}", v & 0xff_ffff);
+    let args = match theme {
+        Some(t) => json!({
+            "foreground": hex(t.foreground),
+            "background": hex(t.background),
+            "cursor": t.cursor.map(hex).unwrap_or_default(),
+            "palette": t.palette.iter().map(|(i, v)| format!("{i}={}", hex(*v))).collect::<Vec<_>>(),
+        }),
+        None => json!({"foreground": "", "background": "", "cursor": "", "palette": null}),
+    };
+    control
+        .call(
+            &format!("{TERMINAL_CREATOR}.set_theme"),
+            json!({"session_id": session, "block_id": block, "args": args}),
         )
         .await?;
     Ok(())
