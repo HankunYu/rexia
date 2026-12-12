@@ -7,6 +7,12 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Interface › Sidebar › Indentation: with the sidebar down a side,
+  sessions sit in from their host by 0 to 24 px, and tabs twice as far. It's 0
+  by default.
+
 ### Changed
 
 - The tab strip above the panes is snug around its tabs, which are all one

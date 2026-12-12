@@ -497,6 +497,9 @@ pub struct InterfaceSettings {
     /// Experimental: Go to Anything lists every session, pane and reporting program.
     pub quick_switcher: bool,
     pub sidebar_text_size: SidebarTextSize,
+    /// How far, in pixels, a vertical sidebar indents sessions under their host; tabs go
+    /// twice as far.
+    pub sidebar_indent: f32,
     pub sidebar_gesture: SidebarGesture,
     /// Spread or pinch over a pane to zoom or restore it, and swipe for the sidebar.
     pub trackpad_gestures: bool,
@@ -546,6 +549,7 @@ impl Default for InterfaceSettings {
             animation: AnimationStyle::Natural,
             quick_switcher: false,
             sidebar_text_size: SidebarTextSize::Medium,
+            sidebar_indent: 0.,
             sidebar_gesture: SidebarGesture::Swipe,
             trackpad_gestures: true,
             tab_icon_color: TabIconColor::Always,
