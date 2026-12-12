@@ -26,6 +26,7 @@ pub fn group(path: &str) -> &'static str {
             || matches!(
                 field,
                 "trackpad_gestures"
+                    | "cycle_all_hosts"
                     | "reveal_distance"
                     | "glow_distance"
                     | "bend_under_glow"
@@ -156,6 +157,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "interface.trackpad_gestures",
         "trackpad-gestures",
         "Use trackpad gestures",
+    ),
+    (
+        "interface.cycle_all_hosts",
+        "cycle-all-hosts",
+        "Cycle sessions on all hosts",
     ),
     (
         "interface.activity_view",

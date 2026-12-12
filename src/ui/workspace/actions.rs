@@ -631,25 +631,9 @@ impl Workspace {
                 self.select_session(self.active, id.to_owned(), cx);
             }
             "session.next" | "session.previous" => {
-                let ids: Vec<_> = model
-                    .sessions
-                    .iter()
-                    .map(|s| s.session_id.clone())
-                    .collect();
-                if ids.is_empty() {
+                if !self.cycle_session(name == "session.next", cx) {
                     return Err(refused("There are no sessions"));
                 }
-                let current = model
-                    .selected
-                    .as_ref()
-                    .and_then(|s| ids.iter().position(|i| i == s))
-                    .unwrap_or(0);
-                let next = if name == "session.next" {
-                    (current + 1) % ids.len()
-                } else {
-                    (current + ids.len() - 1) % ids.len()
-                };
-                self.select_session(self.active, ids[next].clone(), cx);
             }
             "session.refresh" => self.host().handle.send(HostCommand::Reconnect),
             "session.collapse" => {

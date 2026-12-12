@@ -525,6 +525,9 @@ pub struct InterfaceSettings {
     pub focus_follows_mouse: bool,
     /// Even out a tab's splits when a pane opens or closes, keeping dividers people place.
     pub autobalance_splits: bool,
+    /// Next Session and Previous Session go through every host's sessions, not only the
+    /// active host's.
+    pub cycle_all_hosts: bool,
     /// Show the activity filter in the sidebar instead of sessions.
     pub activity_view: bool,
     /// Include Activity under the Sessions list.
@@ -568,6 +571,7 @@ impl Default for InterfaceSettings {
             fade_inactive_windows: false,
             focus_follows_mouse: false,
             autobalance_splits: true,
+            cycle_all_hosts: false,
             activity_view: false,
             activity_below_sessions: false,
         }
