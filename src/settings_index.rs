@@ -143,6 +143,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "Sidebar text size",
     ),
     (
+        "interface.sidebar_indent",
+        "sidebar-indent",
+        "Sidebar indentation",
+    ),
+    (
         "interface.sidebar_gesture",
         "sidebar-gesture",
         "Sidebar gesture",
@@ -589,6 +594,7 @@ pub fn number_range(path: &str) -> Option<(f64, f64, f64)> {
     Some(match path {
         "interface.sidebar_width" => (180., 480., 10.),
         "interface.reveal_distance" => (8., 96., 4.),
+        "interface.sidebar_indent" => (0., 24., 2.),
         "interface.glow_distance" => (32., 400., 8.),
         "interface.tab_icons" => (0., 5., 1.),
         "interface.highlight_opacity" => (0.2, 1., 0.1),

@@ -107,6 +107,7 @@ impl Workspace {
         let hover = self.dragging().is_none();
         let (session_text, tab_text, tab_height) =
             self.settings.interface.sidebar_text_size.metrics();
+        let indent = self.settings.interface.sidebar_indent;
         let mut list = sidebar_list(horizontal, if horizontal { 12. } else { 14. });
         let mut any_host = false;
         for (index, host) in self.hosts.iter().enumerate() {
@@ -277,7 +278,7 @@ impl Workspace {
                             .px(px(4.))
                             .when(!tabs_above, |d| d.h(px(tab_height - 4.)))
                             .when(tabs_above, |d| d.min_h(px(tab_height)).py(px(3.)))
-                            .when(!horizontal, |d| d.mt(px(4.)))
+                            .when(!horizontal, |d| d.mt(px(4.)).ml(px(indent)))
                             .when(horizontal, |d| d.flex_none().max_w(px(200.)))
                             .rounded(theme.radius())
                             .cursor_pointer()
@@ -513,6 +514,7 @@ impl Workspace {
         let motion = self.status_motion(cx);
         let hover = self.dragging().is_none();
         let (_, tab_text, tab_height) = self.settings.interface.sidebar_text_size.metrics();
+        let indent = self.settings.interface.sidebar_indent;
         let host_surface = theme.sidebar;
         let insertion = match self.drag_landing() {
             Some(dragging::Landing::TransferTab {
@@ -566,7 +568,7 @@ impl Workspace {
                     .group("side-tab")
                     // Tabs in a row are all one width, as tab strips' are.
                     .when(horizontal, |d| d.left(offset).flex_none().w(px(TAB_WIDTH)))
-                    .when(!horizontal, |d| d.top(offset))
+                    .when(!horizontal, |d| d.top(offset).ml(px(2. * indent)))
                     .flex()
                     .items_center()
                     .gap(px(8.))

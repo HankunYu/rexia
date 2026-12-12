@@ -1503,6 +1503,18 @@ impl Workspace {
                                 cx,
                             ));
                         }
+                        rows.push(self.slider_row(
+                            "sidebar-indent",
+                            "Indentation",
+                            "How far sessions sit in from their host; tabs go twice as far.",
+                            format!("{:.0} px", i.sidebar_indent),
+                            Slider::new(i.sidebar_indent / 24., |s, f| {
+                                s.interface.sidebar_indent = (f * 12.).round() * 2.
+                            })
+                            .stops(13),
+                            theme,
+                            cx,
+                        ));
                     }
                     match i.sidebar_behavior {
                         SidebarBehavior::Always => rows.push(self.toggle_row(
