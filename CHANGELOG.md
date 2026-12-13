@@ -7,6 +7,13 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Interface › Keyboard and Trackpad › Cycle sessions on all hosts:
+  Next Session and Previous Session go on to the next host's sessions, in the
+  sidebar's order, as in Rex on macOS. It's off by default, so they stay on the
+  current host.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added
