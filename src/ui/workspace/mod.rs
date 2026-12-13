@@ -737,6 +737,7 @@ impl Workspace {
         let blink = self.settings.terminal.blink_interval();
         let padding_fill = self.settings.terminal.padding_fill;
         let smooth_scrolling = self.settings.terminal.smooth_scrolling;
+        let inertial_scrolling = self.settings.terminal.inertial_scrolling;
         let smooth_resizing = self.settings.terminal.smooth_resizing;
         let anchor = self.settings.terminal.anchor;
         let selection = self.settings.terminal.selection;
@@ -779,6 +780,7 @@ impl Workspace {
                     pane.colors = colors;
                     pane.padding_fill = padding_fill;
                     pane.smooth_scrolling = smooth_scrolling;
+                    pane.inertial_scrolling = inertial_scrolling;
                     pane.smooth_resizing = smooth_resizing;
                     pane.anchor = anchor;
                     pane.selection = selection;

@@ -3,7 +3,7 @@
 Source: the `gpui-pre-linux` 0.3.12 crates.io package. Its Apache license is
 preserved in `LICENSE-APACHE`.
 
-Rexia carries two patches. Keep the remaining upstream code unchanged, and
+Rexia carries three patches. Keep the remaining upstream code unchanged, and
 remove each patch when a GPUI release includes its fix.
 
 ## Fractional scale
@@ -45,3 +45,12 @@ Run its parser test with:
 ```sh
 cargo test --test clipboard_file_list
 ```
+
+## Touchpad lift
+
+Upstream ignores `wl_pointer.axis_stop`, so an app can't tell when fingers
+leave a touchpad and has no point to start inertial scrolling from.
+`src/linux/wayland/client.rs` records a stop from a finger source and, on that
+pointer frame, sends a zero `ScrollDelta::Pixels` scroll with
+`TouchPhase::Ended`. Mouse wheels and other sources send no stop. X11 has no
+equivalent event, so it's unchanged.

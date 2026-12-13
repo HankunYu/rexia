@@ -54,17 +54,37 @@ fn history_offset(h: &mut Harness) -> u64 {
 
 /// A touchpad scroll of `lines` lines (positive moves into history).
 fn touchpad(h: &mut Harness, lines: f32) {
+    touchpad_event(h, lines, TouchPhase::Moved);
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    h.pump();
+}
+
+fn touchpad_event(h: &mut Harness, lines: f32, touch_phase: TouchPhase) {
     let at = pane(h, |p| p.cell_point(10, 5)).unwrap();
     let height = pane(h, |p| p.cell_size().unwrap().height);
     h.input(PlatformInput::Scroll(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), height * lines)),
         modifiers: Default::default(),
-        touch_phase: TouchPhase::Moved,
+        touch_phase,
         source: ScrollSource::Pointer,
     }));
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    h.pump();
+}
+
+/// A quick flick of six lines into history, then fingers lift; the lines history moved
+/// once any coasting has stopped.
+fn flick(h: &mut Harness) -> u64 {
+    let before = history_offset(h);
+    // Each event takes a pump, about as long as touchpads take between reports.
+    for _ in 0..6 {
+        touchpad_event(h, 1., TouchPhase::Moved);
+    }
+    touchpad_event(h, 0., TouchPhase::Ended);
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.pump();
+    }
+    before - history_offset(h)
 }
 
 #[test]
@@ -153,5 +173,14 @@ fn panes_glide_sidebar_slides_and_history_scrolls_smoothly() {
     let after = (history_offset(&mut h), pane(&mut h, |p| p.scroll_offset()));
     println!("smooth off, 0.4 line: history {before} -> {after:?}");
     assert_eq!(after, (before, px(0.)));
+
+    // Inertial scrolling: a flick coasts on after the fingers lift, unless it's off.
+    settings(&mut h, |s| s.terminal.smooth_scrolling = true);
+    let coasted = flick(&mut h);
+    settings(&mut h, |s| s.terminal.inertial_scrolling = false);
+    let stopped = flick(&mut h);
+    println!("flicking 6 lines: {coasted} with inertia, {stopped} without");
+    assert!(coasted > 12, "coasts on");
+    assert_eq!(stopped, 6);
     drop(sessions);
 }

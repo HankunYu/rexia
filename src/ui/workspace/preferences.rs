@@ -689,6 +689,7 @@ impl Workspace {
         let cursor = terminal.cursor_style;
         let padding_fill = terminal.padding_fill;
         let smooth_scrolling = terminal.smooth_scrolling;
+        let inertial_scrolling = terminal.inertial_scrolling;
         let smooth_resizing = terminal.smooth_resizing;
         let anchor = terminal.anchor;
         let selection = terminal.selection;
@@ -707,6 +708,7 @@ impl Workspace {
                 pane.colors = colors;
                 pane.padding_fill = padding_fill;
                 pane.smooth_scrolling = smooth_scrolling;
+                pane.inertial_scrolling = inertial_scrolling;
                 pane.smooth_resizing = smooth_resizing;
                 pane.anchor = anchor;
                 pane.selection = selection;
@@ -2042,6 +2044,15 @@ impl Workspace {
             "Move through terminal history by pixels instead of whole lines, on a touchpad.",
             |s| s.terminal.smooth_scrolling,
             |s, v| s.terminal.smooth_scrolling = v,
+            theme,
+            cx,
+        ));
+        rows.push(self.toggle_row(
+            "inertial-scrolling",
+            "Inertial scrolling",
+            "Keep scrolling after your fingers leave the touchpad, slowing to a stop.",
+            |s| s.terminal.inertial_scrolling,
+            |s, v| s.terminal.inertial_scrolling = v,
             theme,
             cx,
         ));

@@ -345,6 +345,8 @@ pub struct TerminalSettings {
     pub key_hints: bool,
     /// Move through history by pixels instead of whole lines.
     pub smooth_scrolling: bool,
+    /// Keep scrolling after fingers leave a touchpad, slowing to a stop.
+    pub inertial_scrolling: bool,
     /// Reflow text on the frame a pane changes size, without waiting for the server.
     pub smooth_resizing: bool,
     /// Experimental: pin terminal text to the top or the bottom of each pane.
@@ -411,6 +413,7 @@ impl Default for TerminalSettings {
             selection: SelectionLook::default(),
             key_hints: true,
             smooth_scrolling: true,
+            inertial_scrolling: true,
             smooth_resizing: true,
             anchor: TerminalAnchor::Top,
             recent_paths: true,

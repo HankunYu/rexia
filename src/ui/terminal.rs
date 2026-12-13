@@ -4,6 +4,7 @@
 use super::{
     fonts::TerminalFont,
     keys,
+    scroll_momentum::Momentum,
     theme::{Theme, color},
 };
 use crate::rex::images::{Layer, Placement};
@@ -17,8 +18,8 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, Corners, FocusHandle, Focusable, Font, FontStyle,
     FontWeight, Hsla, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, SharedString, StrikethroughStyle,
-    TextAlign, TextRun, UnderlineStyle, Window, canvas, div, fill, font, point, prelude::*, px,
-    size,
+    TextAlign, TextRun, TouchPhase, UnderlineStyle, Window, canvas, div, fill, font, point,
+    prelude::*, px, size,
 };
 use serde_json::json;
 use std::{collections::HashMap, sync::Arc};
@@ -495,6 +496,14 @@ pub struct TerminalPane {
     /// Move history by pixels on touchpads, and the part of a line scrolled so far.
     pub smooth_scrolling: bool,
     scroll_carry: f32,
+    /// Lines a touchpad has scrolled a program, or history without smooth scrolling,
+    /// short of a whole one.
+    line_carry: f32,
+    /// Keep scrolling after fingers leave a touchpad, from where the pointer was and
+    /// whether Shift was held.
+    pub inertial_scrolling: bool,
+    momentum: Momentum,
+    coast_from: (Point<Pixels>, bool),
     /// While panes move, the terminal keeps its size until then.
     size_hold: Option<std::time::Instant>,
     shines: usize,
@@ -580,6 +589,10 @@ impl TerminalPane {
             dropping: None,
             reflowed: None,
             scroll_carry: 0.,
+            line_carry: 0.,
+            inertial_scrolling: true,
+            momentum: Momentum::default(),
+            coast_from: (Point::default(), false),
             shines: 0,
             drawn_selection: None,
             cursor_shader: None,
@@ -846,6 +859,7 @@ impl TerminalPane {
     fn commit_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.preedit = None;
         if !text.is_empty() && !self.in_copy_mode() {
+            self.momentum.stop();
             self.back_to_live();
             self.blink_on = true;
             self.input(
@@ -1076,6 +1090,7 @@ impl TerminalPane {
         let Some(key) = keys::key_event(&event.keystroke, event.is_held) else {
             return false;
         };
+        self.momentum.stop();
         self.back_to_live();
         // The cursor stays solid while typing.
         self.blink_on = true;
@@ -1205,6 +1220,7 @@ impl TerminalPane {
         if matches!(command, copy_mode::Command::Enter) {
             self.preedit = None;
             self.scroll_carry = 0.;
+            self.momentum.stop();
             self.selecting = false;
         }
         cx.notify();
@@ -1309,6 +1325,7 @@ impl TerminalPane {
         cx: &mut Context<Self>,
     ) {
         let focus_only = !self.has_focus(window) || event.first_mouse;
+        self.momentum.stop();
         self.focus(window, cx);
         self.host.call(
             "session.focus_block",
@@ -1445,43 +1462,92 @@ impl TerminalPane {
         if self.in_copy_mode() {
             return;
         }
-        let Some(cell) = self.cell else { return };
+        let now = std::time::Instant::now();
+        match event.delta {
+            ScrollDelta::Pixels(delta) if self.inertial_scrolling => {
+                if event.touch_phase == TouchPhase::Ended {
+                    if self.momentum.release(now) {
+                        self.coast_from = (event.position, event.modifiers.shift);
+                        cx.notify();
+                    }
+                    return;
+                }
+                self.momentum.track(f32::from(delta.y), now);
+            }
+            _ => self.momentum.stop(),
+        }
+        self.scroll_by(event.delta, event.position, event.modifiers.shift);
+        cx.notify();
+    }
+
+    /// Scroll on after fingers left the touchpad; false once the scroll has stopped.
+    fn coast(&mut self) -> bool {
+        let Some(delta) = self.momentum.step(std::time::Instant::now()) else {
+            return false;
+        };
+        let (position, shift) = self.coast_from;
+        if !self.scroll_by(
+            ScrollDelta::Pixels(point(px(0.), px(delta))),
+            position,
+            shift,
+        ) {
+            self.momentum.stop();
+        }
+        self.momentum.coasting()
+    }
+
+    /// Scroll history, or the program if it takes the scroll; false once history has
+    /// reached its end that way.
+    fn scroll_by(&mut self, delta: ScrollDelta, position: Point<Pixels>, shift: bool) -> bool {
+        let Some(cell) = self.cell else { return false };
         let frame = self.frame();
         let app_scrolls = frame
             .as_ref()
-            .is_some_and(|f| (f.mouse_tracking || f.alternate_screen) && !event.modifiers.shift);
+            .is_some_and(|f| (f.mouse_tracking || f.alternate_screen) && !shift);
+        let bar = frame.as_ref().map(|f| f.scrollbar).unwrap_or_default();
+        // History has an end at each side: the top of the scrollback, and live output.
+        let at_top = bar.offset == 0;
+        let at_bottom = bar.offset + bar.visible >= bar.total;
         // Smooth scrolling: a touchpad moves history by pixels, whole lines through the
         // terminal and the rest by drawing the text that much lower or higher.
         if let (ScrollDelta::Pixels(delta), true, false) =
-            (event.delta, self.smooth_scrolling, app_scrolls)
+            (delta, self.smooth_scrolling, app_scrolls)
         {
-            let bar = frame.as_ref().map(|f| f.scrollbar).unwrap_or_default();
+            self.line_carry = 0.;
             self.scroll_carry += delta.y / cell.height;
             let whole = self.scroll_carry.trunc();
             self.scroll_carry -= whole;
             if whole != 0. {
                 self.scroll(Scroll::Lines(-(whole as isize)));
             }
-            // History has an end at each side: the top of the scrollback, and live output.
-            let at_top = bar.offset == 0 && whole >= 0.;
-            let at_bottom = bar.offset + bar.visible >= bar.total && whole <= 0.;
-            if (self.scroll_carry > 0. && at_top) || (self.scroll_carry < 0. && at_bottom) {
+            let up = self.scroll_carry > 0. && at_top && whole >= 0.;
+            let down = self.scroll_carry < 0. && at_bottom && whole <= 0.;
+            if up || down {
                 self.scroll_carry = 0.;
+                return false;
             }
-            cx.notify();
-            return;
+            return true;
         }
         self.scroll_carry = 0.;
-        let lines = match event.delta {
-            ScrollDelta::Lines(delta) => delta.y,
-            ScrollDelta::Pixels(delta) => delta.y / cell.height,
+        let lines = match delta {
+            ScrollDelta::Lines(delta) => {
+                self.line_carry = 0.;
+                delta.y.round()
+            }
+            // Touchpads scroll part of a line at a time; keep the rest for the next scroll.
+            ScrollDelta::Pixels(delta) => {
+                self.line_carry += delta.y / cell.height;
+                let whole = self.line_carry.trunc();
+                self.line_carry -= whole;
+                whole
+            }
         };
-        let whole = lines.round() as i32;
-        if whole == 0 {
-            return;
-        }
+        let whole = lines as i32;
         if app_scrolls {
-            let at = self.cell_at(event.position);
+            if whole == 0 {
+                return true;
+            }
+            let at = self.cell_at(position);
             // Up is negative for Rex, as for the terminal engine.
             let step = -whole.signum();
             for _ in 0..whole.unsigned_abs().min(8) {
@@ -1491,10 +1557,12 @@ impl TerminalPane {
                     false,
                 );
             }
-        } else {
+            return true;
+        }
+        if whole != 0 {
             self.scroll(Scroll::Lines(-(whole as isize) * 3));
         }
-        cx.notify();
+        !((whole > 0 && at_top) || (whole < 0 && at_bottom))
     }
 }
 
@@ -1693,6 +1761,9 @@ impl Render for TerminalPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::get(cx).clone();
         let cell = self.measure(window);
+        if self.momentum.coasting() && self.coast() {
+            window.request_animation_frame();
+        }
         let model = self.pane().map(|p| p.snapshot());
         let frame = model.as_ref().and_then(|m| m.frame.clone());
         let copy_position = frame.as_ref().and_then(|frame| frame.copy_position);

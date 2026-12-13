@@ -9,6 +9,7 @@ pub mod icons;
 pub mod input;
 pub mod keys;
 pub mod program_icons;
+pub mod scroll_momentum;
 mod sprites;
 pub mod terminal;
 pub mod text_color;

@@ -53,7 +53,7 @@ pub fn group(path: &str) -> &'static str {
             "selection"
         } else if field.starts_with("padding") {
             "padding"
-        } else if field == "smooth_scrolling" {
+        } else if matches!(field, "smooth_scrolling" | "inertial_scrolling") {
             "scrolling"
         } else if field == "smooth_resizing" {
             "resizing"
@@ -290,6 +290,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "terminal.smooth_scrolling",
         "smooth-scrolling",
         "Smooth scrolling",
+    ),
+    (
+        "terminal.inertial_scrolling",
+        "inertial-scrolling",
+        "Inertial scrolling",
     ),
     (
         "terminal.smooth_resizing",
