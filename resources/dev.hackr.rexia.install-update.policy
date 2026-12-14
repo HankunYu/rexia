@@ -2,8 +2,8 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "https://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <action id="dev.hackr.rexia.install-update">
-    <description>Install a rexia update</description>
-    <message>Administrator approval is required to install a rexia update</message>
+    <description>Install a Rexia update</description>
+    <message>Administrator approval is required to install a Rexia update</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

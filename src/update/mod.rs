@@ -97,5 +97,5 @@ pub fn relaunch(program: &Path) -> Result<(), String> {
         .process_group(0)
         .spawn()
         .map(drop)
-        .map_err(|error| format!("Couldn't start the new rexia: {error}."))
+        .map_err(|error| format!("Couldn't start the new Rexia: {error}."))
 }

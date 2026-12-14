@@ -453,7 +453,7 @@ impl Workspace {
                 row(
                     "tailscale-outbound",
                     "Connect through this server's Tailscale",
-                    "rexia reaches your saved tailnet hosts through this server, without the \
+                    "Rexia reaches your saved tailnet hosts through this server, without the \
                      Tailscale app.",
                     theme,
                 )

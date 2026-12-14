@@ -1221,7 +1221,7 @@ impl Workspace {
                     ]))
                     .child(line(vec![
                         span("   Compiling ", Some(2)),
-                        span("rexia v0.1.0", None),
+                        span("Rexia v0.1.0", None),
                     ]))
                     .child(line(vec![
                         span("warning: ", Some(3)),
@@ -2595,7 +2595,7 @@ impl Workspace {
             self.toggle_row(
                 "remote-control",
                 "Remote Control",
-                "Lets `rex do` and other clients on any connected host perform rexia's \
+                "Lets `rex do` and other clients on any connected host perform Rexia's \
                  actions, such as pasting your clipboard or changing settings.",
                 |s| s.remote_control,
                 |s, on| s.remote_control = on,

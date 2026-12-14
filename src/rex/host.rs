@@ -1340,7 +1340,7 @@ impl Host {
                     let _ = control
                         .call(
                             "client.reply",
-                            json!({"call_id": call_id, "error": {"code": "not_supported", "message": "rexia can't reach other servers for actions"}}),
+                            json!({"call_id": call_id, "error": {"code": "not_supported", "message": "Rexia can't reach other servers for actions"}}),
                         )
                         .await;
                 }

@@ -1,5 +1,5 @@
 {
-  description = "rexia: a native Linux client for Rex, built on GPUI and themed by Noctalia";
+  description = "Rexia: a native Linux client for Rex, built on GPUI and themed by Noctalia";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -54,13 +54,13 @@
           rexia = {
             type = "app";
             program = "${self.packages.${system}.rexia}/bin/rexia";
-            meta.description = "Run the rexia Rex client";
+            meta.description = "Run the Rexia Rex client";
           };
         in
         {
           default = rexia;
           inherit rexia;
-          dev = sourceApp "dev" "Run rexia from source" "cargo run --locked --";
+          dev = sourceApp "dev" "Run Rexia from source" "cargo run --locked --";
           build = sourceApp "build" "Build the release binary" "cargo build --locked --release";
           test = sourceApp "test" "Run the test suite" "cargo test --locked";
           lint =

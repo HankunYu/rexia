@@ -232,7 +232,7 @@ impl Control {
         .context("Rex did not answer HELLO")??;
         anyhow::ensure!(
             (MIN_API_REVISION..=revision).contains(&welcome.api_revision),
-            "this server speaks API revision {}, rexia needs {MIN_API_REVISION}–{revision}",
+            "this server speaks API revision {}, Rexia needs {MIN_API_REVISION}–{revision}",
             welcome.api_revision
         );
 

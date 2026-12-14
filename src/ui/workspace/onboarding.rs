@@ -246,7 +246,7 @@ impl Workspace {
                     }))
                 };
                 (
-                    "How rexia looks",
+                    "How Rexia looks",
                     "Colors, corners, borders and the interface font follow your Noctalia theme, \
                      live. Choose where the sidebar goes and how close panes sit; Settings has the rest.",
                     vec![
@@ -299,9 +299,9 @@ impl Workspace {
                 }
                 (
                     "Keys",
-                    "Rex's key bindings live in its init.lua, shared by every client. rexia uses \
+                    "Rex's key bindings live in its init.lua, shared by every client. Rexia uses \
                      ctrl+shift where the Mac uses cmd, as Ghostty does. Bring tmux, zellij or \
-                     Ghostty habits over with rex.bind there, or give one of rexia's actions a \
+                     Ghostty habits over with rex.bind there, or give one of Rexia's actions a \
                      key with Change Shortcut.",
                     vec![
                         copy.into_any_element(),
@@ -360,7 +360,7 @@ impl Workspace {
                 let session = session.to_owned();
                 (
                     "You're set",
-                    "Open the command palette with ctrl+shift+p for everything rexia does. \
+                    "Open the command palette with ctrl+shift+p for everything Rexia does. \
                      Settings (ctrl+,) has the rest. Close this session when you're done.",
                     vec![
                         row(
@@ -384,9 +384,9 @@ impl Workspace {
             }
             _ => (
                 "Welcome to Rex on Linux",
-                "rexia is a Rex client for Linux. Sessions hold tabs, tabs hold panes, and \
-                 every one keeps running on the server when rexia closes. This walkthrough \
-                 sets up how rexia looks, your keys, and your coding agents.",
+                "Rexia is a Rex client for Linux. Sessions hold tabs, tabs hold panes, and \
+                 every one keeps running on the server when Rexia closes. This walkthrough \
+                 sets up how Rexia looks, your keys, and your coding agents.",
                 Vec::new(),
             ),
         }

@@ -1,9 +1,9 @@
 # Changelog
 
-All notable changes to rexia are documented in this file.
+All notable changes to Rexia are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
@@ -116,15 +116,15 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The floating sidebar slides in from its edge fading in, and back out fading
   away, while the edge's glow dissipates slowly under it. It takes Sidebar
   opacity. Below 100%, the panes behind it show blurred the way the compositor
-  blurs: rexia reads niri's, umbriel's or Hyprland's blur settings.
+  blurs: Rexia reads niri's, umbriel's or Hyprland's blur settings.
 - Settings › Server › Tailscale › Connect through this server's Tailscale, as in
   Rex for Mac. With this computer's Rex server on your tailnet through its
-  built-in Tailscale, rexia reaches your saved tailnet hosts through it, so the
+  built-in Tailscale, Rexia reaches your saved tailnet hosts through it, so the
   computer doesn't need the Tailscale app.
 
 ### Changed
 
-- rexia has no toolbar. Tabs are in the sidebar wherever it lies, so they're no
+- Rexia has no toolbar. Tabs are in the sidebar wherever it lies, so they're no
   longer listed twice. Tabs above the panes become a sidebar along the top, and
   the toolbar's behavior becomes the sidebar's. New Tab and Split Pane remain
   in the command palette and on their shortcuts.
@@ -139,7 +139,7 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- In-app updates. Once a day, rexia checks for a newer release and offers it at
+- In-app updates. Once a day, Rexia checks for a newer release and offers it at
   the bottom right of the window, with download progress and Relaunch Now. The
   AppImage updates itself, and the packages install the update after an
   administrator password prompt. Nix installs are told an update is out.
@@ -183,7 +183,7 @@ and rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Sessions, tabs, split and floating panes, and the sidebar's Sessions and
   Activity views, on this computer's server and on hosts over SSH.
 - 104 of Rex for Mac's 116 actions under the same names, so `init.lua`
-  bindings and `rex do` reach rexia too.
+  bindings and `rex do` reach Rexia too.
 - Noctalia's palette, corner radius, borders and fonts, or one of Ghostty's
   themes, or a Ghostty or iTerm theme you import.
 - Port forwarding, with polkit approval for privileged local ports.

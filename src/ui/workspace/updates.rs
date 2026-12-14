@@ -171,7 +171,7 @@ impl Updater {
                 }
                 Ok(newer)
             })
-            .map_err(|_| "rexia is closing".to_owned())?
+            .map_err(|_| "Rexia is closing".to_owned())?
         })
     }
 
@@ -197,7 +197,7 @@ impl Updater {
 
     fn download(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
         if !self.installs() {
-            return Err("rexia can't install updates here".into());
+            return Err("Rexia can't install updates here".into());
         }
         let release = self.release.clone().ok_or("There's no update to install")?;
         let asset = release
@@ -422,7 +422,7 @@ impl Workspace {
                 match found {
                     Ok(true) => {}
                     Ok(false) => {
-                        ws.notice = Some(format!("rexia {} is the newest version", update::VERSION))
+                        ws.notice = Some(format!("Rexia {} is the newest version", update::VERSION))
                     }
                     Err(message) => {
                         ws.notice = Some(format!("Couldn't check for updates: {message}"))
@@ -490,7 +490,7 @@ impl Workspace {
                         .size(px(18.))
                         .text_color(theme.primary)
                         .into_any_element(),
-                    format!("rexia {version} is available"),
+                    format!("Rexia {version} is available"),
                     detail,
                     installs.then_some("Install"),
                 )
@@ -681,7 +681,7 @@ impl Workspace {
         vec![self.toggle_row(
             "update-checks",
             "Check for updates",
-            "Once a day, rexia asks GitHub for the newest release, which shares this \
+            "Once a day, Rexia asks GitHub for the newest release, which shares this \
              computer's address with GitHub.",
             |s| s.notifications.update_checks,
             |s, v| s.notifications.update_checks = v,
