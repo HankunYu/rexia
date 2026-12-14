@@ -188,7 +188,7 @@ jobs:
           esac
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "rexia ${TAG#v}" \
+            --title "Rexia ${TAG#v}" \
             --generate-notes \
             --verify-tag \
             $prerelease
