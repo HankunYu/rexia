@@ -1279,10 +1279,11 @@ impl Workspace {
         let Some(window) = model.view().and_then(view::View::active_window).cloned() else {
             let message = match &model.connection {
                 crate::rex::host::Connection::Connected if model.sessions.is_empty() => {
-                    "No sessions on this host"
+                    "No sessions on this host".to_owned()
                 }
-                crate::rex::host::Connection::Connected => "Choose a session",
-                _ => "Connecting…",
+                crate::rex::host::Connection::Connected => "Choose a session".to_owned(),
+                crate::rex::host::Connection::Connecting => "Connecting…".to_owned(),
+                crate::rex::host::Connection::Disconnected(reason) => reason.clone(),
             };
             let empty = div()
                 .flex_1()
@@ -1290,9 +1291,10 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
+                .px(px(24.))
                 .text_color(theme.text_muted)
                 .child(tracker)
-                .child(message)
+                .child(div().max_w(px(420.)).text_center().child(message))
                 .into_any_element();
             return (empty, false);
         };

@@ -7,6 +7,12 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- When Rex isn't running on this computer, Rexia says so and how to start it,
+  in the sidebar and where the panes go, instead of a system error and
+  “Connecting…”.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

@@ -445,13 +445,29 @@ unsafe extern "C" {
     fn libc_getuid() -> u32;
 }
 
+/// Nothing listens on the socket: it doesn't exist, or a server that stopped left it.
+fn not_listening(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+    )
+}
+
+fn no_server_message(path: &str) -> String {
+    if Endpoint::local() == Endpoint::Unix(path.to_owned()) {
+        "Rex isn't running on this computer. Start it with “rex server start”.".into()
+    } else {
+        format!("No Rex server is running at {path}.")
+    }
+}
+
 async fn io(endpoint: &Endpoint) -> Result<Box<dyn Io>> {
     match endpoint {
-        Endpoint::Unix(path) => Ok(Box::new(
-            tokio::net::UnixStream::connect(path)
-                .await
-                .with_context(|| format!("no Rex server at {path}"))?,
-        )),
+        Endpoint::Unix(path) => match tokio::net::UnixStream::connect(path).await {
+            Ok(stream) => Ok(Box::new(stream)),
+            Err(error) if not_listening(&error) => bail!(no_server_message(path)),
+            Err(error) => Err(error).with_context(|| format!("no Rex server at {path}")),
+        },
         Endpoint::Url(url) => {
             let host = url.host_str().context("address needs a host")?;
             let port = url
@@ -553,7 +569,7 @@ async fn open(endpoint: &Endpoint, path: &str, protocol: &str) -> Result<Socket>
 
 #[cfg(test)]
 mod tests {
-    use super::{Endpoint, Keepalive};
+    use super::{Endpoint, Keepalive, io};
 
     #[test]
     fn plain_addresses_off_this_computer_and_the_tailnet_are_unencrypted() {
@@ -685,5 +701,23 @@ mod tests {
         assert!(Endpoint::parse("ssh://box/tmp/%27").is_err());
         assert!(Endpoint::parse("ssh://me:secret@box").is_err());
         assert!(Endpoint::parse("ssh://").is_err());
+    }
+
+    #[test]
+    fn a_socket_nothing_listens_on_says_no_server_is_running() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("rex.sock").display().to_string();
+        let error = runtime
+            .block_on(io(&Endpoint::Unix(path.clone())))
+            .err()
+            .unwrap();
+        assert_eq!(
+            format!("{error:#}"),
+            format!("No Rex server is running at {path}.")
+        );
     }
 }
