@@ -3,7 +3,7 @@
 Source: the `gpui-pre-linux` 0.3.12 crates.io package. Its Apache license is
 preserved in `LICENSE-APACHE`.
 
-Rexia carries three patches. Keep the remaining upstream code unchanged, and
+Rexia carries four patches. Keep the remaining upstream code unchanged, and
 remove each patch when a GPUI release includes its fix.
 
 ## Fractional scale
@@ -54,3 +54,19 @@ leave a touchpad and has no point to start inertial scrolling from.
 pointer frame, sends a zero `ScrollDelta::Pixels` scroll with
 `TouchPhase::Ended`. Mouse wheels and other sources send no stop. X11 has no
 equivalent event, so it's unchanged.
+
+## X11 window visual
+
+Upstream gives every X11 window an ARGB visual. Mesa 23.2's software Vulkan
+driver (llvmpipe, as on Ubuntu 22.04 under Xvfb) presents such a window all
+black, so the AppImage catalog's test saw an empty window. `src/linux/x11/window.rs`
+now uses the ARGB visual only when a compositing manager owns the screen's
+`_NET_WM_CM_S<n>` selection; without one, transparency can't show anyway, so the
+window gets the opaque 24-bit visual. Upstream's own compositor check also counts
+any EWMH window manager and names the selection after the root window, so it
+isn't used here. A compositing manager started after a window opens doesn't make
+that window transparent.
+
+Verification: the v0.6.0 AppImage in an `ubuntu:22.04` container with Xvfb,
+IceWM and `mesa-vulkan-drivers` drew a black window; with this patch, the same
+setup draws the sidebar and "Connecting…".

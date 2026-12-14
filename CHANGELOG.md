@@ -17,6 +17,8 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - With smooth scrolling off, or in a program that takes the mouse wheel such
   as Vim, touchpad scrolls of less than a line add up instead of being lost.
+- On X11 without a compositor, the window no longer stays black with the
+  software renderer in Mesa 23.2, Ubuntu 22.04's version.
 
 ## [0.6.0] - 2026-12-14
 

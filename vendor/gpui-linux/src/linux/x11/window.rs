@@ -227,6 +227,23 @@ fn find_visuals(xcb: &XCBConnection, screen_index: usize) -> VisualSet {
     set
 }
 
+/// Whether a compositing manager owns this screen's `_NET_WM_CM_S<n>` selection, as EWMH
+/// has every compositing manager do.
+fn compositing_manager_running(xcb: &XCBConnection, screen_index: usize) -> bool {
+    let name = format!("_NET_WM_CM_S{screen_index}");
+    get_reply(
+        || format!("Failed to intern {name}"),
+        xcb.intern_atom(false, name.as_bytes()),
+    )
+    .and_then(|reply| {
+        get_reply(
+            || format!("Failed to get the {name} owner"),
+            xcb.get_selection_owner(reply.atom),
+        )
+    })
+    .is_ok_and(|reply| reply.owner != x11rb::NONE)
+}
+
 #[derive(Debug, Clone, Copy)]
 struct RawWindow {
     connection: *mut c_void,
@@ -486,8 +503,11 @@ impl X11WindowState {
 
         let visual_set = find_visuals(xcb, x_screen_index);
 
+        // Without a compositing manager, an ARGB window can't show through anyway, and the
+        // software Vulkan driver in Mesa 23.2 (Ubuntu 22.04) presents it all black.
         let visual = match visual_set.transparent {
-            Some(visual) => visual,
+            Some(visual) if compositing_manager_running(xcb, x_screen_index) => visual,
+            Some(_) => visual_set.opaque.unwrap_or(visual_set.inherit),
             None => {
                 log::warn!("Unable to find a transparent visual",);
                 visual_set.inherit
