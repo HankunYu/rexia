@@ -48,14 +48,14 @@ uses an external Rex server and has been tested on API revisions 14 and 18.
 
 ## Actions
 
-Rex for Mac lists 116 actions. rexia implements 107 of them under the same names, so
-init.lua bindings, `rex do` and `client.perform` reach rexia the same way. It also adds
+Rex for Mac lists 116 actions. Rexia implements 107 of them under the same names, so
+init.lua bindings, `rex do` and `client.perform` reach Rexia the same way. It also adds
 four of its own at the time: `client.sidebar.activity.toggle`, `.by_session` and
 `.by_priority`, and the legacy `client.tab.mute.toggle`.
 Preview.30's Enable Cursor Shaders and Change Cursor Shader aren't in the published action
-list yet, so rexia names them `client.cursor_shader.toggle` and `client.cursor_shader.change`
+list yet, so Rexia names them `client.cursor_shader.toggle` and `client.cursor_shader.change`
 (with an optional `shader`, such as `{"shader": "blaze"}`).
-Keys follow Linux conventions: where Mac uses `cmd`, rexia uses `ctrl+shift` (Ghostty's
+Keys follow Linux conventions: where Mac uses `cmd`, Rexia uses `ctrl+shift` (Ghostty's
 convention), and `ctrl` alone for font size and Settings (`ctrl+,`).
 
 Implemented by area:
@@ -78,13 +78,13 @@ Not implemented yet:
 | Action | Notes |
 | --- | --- |
 | `client.theme.change`, `client.theme.import`, `client.appearance.switch_mode` | Not yet: choose and import themes in Settings › Themes. Noctalia decides light or dark. |
-| `client.update.install`, `.accept_when_idle`, `.set_automation`, `.set_channel` | Not yet: rexia asks before it downloads an update, and relaunches only when you choose Relaunch Now. `client.update.check`, `.accept`, and `.status` work as in Rex for Mac. |
+| `client.update.install`, `.accept_when_idle`, `.set_automation`, `.set_channel` | Not yet: Rexia asks before it downloads an update, and relaunches only when you choose Relaunch Now. `client.update.check`, `.accept`, and `.status` work as in Rex for Mac. |
 | `client.pair_device`, `client.permissions` | macOS-specific or tied to Rex.app's installer. |
 
 ## Line-by-line audit
 
 Every setting in the Mac settings reference, every Mac action, and every Mac changelog post
-from preview.4 to preview.30 was checked against rexia's code. Actions: all 116 accounted
+from preview.4 to preview.30 was checked against Rexia's code. Actions: all 116 accounted
 for (104 built, 12 excluded above). No implementation gaps remain in that audit's
 Linux scope. This is not a claim of identical artwork, macOS integrations, or exhaustive
 runtime verification: sign-in, rename and sign-out against a real Tailscale account
@@ -92,7 +92,7 @@ still need an account-owned test. The automated checks use an isolated Rex serve
 
 ## Settings
 
-| Mac section | rexia |
+| Mac section | Rexia |
 | --- | --- |
 | Notifications › Program Activity | Activity in tabs, idle processes, desktop notifications, launcher badge (Unity LauncherEntry), sounds with volume, and per-state tabs/notify/sound switches. Activity always lists each report separately. |
 | Notifications › System Notifications | Terminal notifications (OSC 9 and 777). Tailscale sign-in, device approval and failures, each with its switch: a desktop notification when built-in Tailscale comes to need a sign-in (clicking opens the sign-in link) or an admin's approval, taken back once it moves on, and a critical one when it stops or reports a new error. |
@@ -100,7 +100,7 @@ still need an account-owned test. The automated checks use an isolated Rex serve
 | Interface › Panes, Active Pane, Splits & Focus | Pane style, pane headers (always, hover, hidden), active pane highlight with its color (accent, terminal text, or one of the 16 terminal colors), opacity and animation (fade in, move from the previous pane, or instant), fade inactive panes, fade panes for inactive windows, focus follows mouse. Autobalance splits (on by default): when a pane opens or closes in the tab on screen, its splits even out; a divider you drag or move with the keyboard keeps its place on screen until Balance Splits, and one dropped near the middle of its split snaps there. |
 | Interface › Appearance | Replaced by Noctalia: palette, corner radius, borders, shadows and the interface font follow its live config. |
 | Themes | The interface and the terminal each follow Noctalia's colors or a theme, picked from a strip of cards with one search across both. Built-in themes are Ghostty's collection; Rex's own built-in themes aren't published. Import adds a Ghostty or iTerm theme file to the custom themes in `~/.config/rexia/themes`, where Ghostty theme files can also be copied by hand; each can be removed. One theme each, rather than Rex's light and dark pair, since Noctalia decides light or dark. No theme editor yet. |
-| Interface › Sidebar | A deliberate difference from Rex: rexia has no toolbar. Its one sidebar of hosts, sessions and tabs lies along the left, right, top or bottom edge (Position). Along the top or bottom, the same tree runs across one row that scrolls sideways: an open session's tabs follow it inline on a shared ground, and the filter's matches and Activity show in the row too. Behavior: always (beside the panes, which make room), on hover (nothing shows until the pointer is within the Glow distance, 96 px by default; then the edge glows, gathered where the pointer is, and within the Reveal distance, 24 px by default, the sidebar floats over the panes as a panel), or hidden until Reveal Sidebar. Under the glow, the panes bend toward the edge (Bend the panes under the glow, on by default): rexia's patched wgpu renderer (`vendor/gpui-wgpu`) copies the strip under the swell and draws it back displaced, and leaves it out where the window surface can't be copied. The floating sidebar slides in from its edge and back out with the Animation setting's timing, and takes Sidebar opacity; below 100%, the panes behind it are blurred with the compositor's own blur (niri's top-level `blur` block, umbriel's `[appearance.blur]`, Hyprland's `decoration:blur`, read at startup), or not at all when the compositor has blur off. A floating sidebar hides once the pointer leaves it, unless its filter, host menu, a drag or a right-click menu is in use. Toggle Sidebar Position (`client.tab_style.toggle`) moves it between a side and the top or bottom. Down a side, Tabs can be Above the panes instead (as herdr lays them out, from issue #3): the sidebar lists hosts and sessions only, each session with its first tab's git branch (read from the repository's files on this computer) or directory, a click picks a session rather than folding it, and the selected session's tabs run across a strip above the panes, after its name, which opens Switch Session. Down a side, Indentation (0 px by default, up to 24) sets sessions in from their host by that much and tabs in twice as far. Older settings carry over: tabs above becomes the top edge, and the toolbar's behavior becomes the sidebar's. New Tab and the split buttons went with the toolbar; their shortcuts and the command palette still have them. |
+| Interface › Sidebar | A deliberate difference from Rex: Rexia has no toolbar. Its one sidebar of hosts, sessions and tabs lies along the left, right, top or bottom edge (Position). Along the top or bottom, the same tree runs across one row that scrolls sideways: an open session's tabs follow it inline on a shared ground, and the filter's matches and Activity show in the row too. Behavior: always (beside the panes, which make room), on hover (nothing shows until the pointer is within the Glow distance, 96 px by default; then the edge glows, gathered where the pointer is, and within the Reveal distance, 24 px by default, the sidebar floats over the panes as a panel), or hidden until Reveal Sidebar. Under the glow, the panes bend toward the edge (Bend the panes under the glow, on by default): Rexia's patched wgpu renderer (`vendor/gpui-wgpu`) copies the strip under the swell and draws it back displaced, and leaves it out where the window surface can't be copied. The floating sidebar slides in from its edge and back out with the Animation setting's timing, and takes Sidebar opacity; below 100%, the panes behind it are blurred with the compositor's own blur (niri's top-level `blur` block, umbriel's `[appearance.blur]`, Hyprland's `decoration:blur`, read at startup), or not at all when the compositor has blur off. A floating sidebar hides once the pointer leaves it, unless its filter, host menu, a drag or a right-click menu is in use. Toggle Sidebar Position (`client.tab_style.toggle`) moves it between a side and the top or bottom. Down a side, Tabs can be Above the panes instead (as herdr lays them out, from issue #3): the sidebar lists hosts and sessions only, each session with its first tab's git branch (read from the repository's files on this computer) or directory, a click picks a session rather than folding it, and the selected session's tabs run across a strip above the panes, after its name, which opens Switch Session. Down a side, Indentation (0 px by default, up to 24) sets sessions in from their host by that much and tabs in twice as far. Older settings carry over: tabs above becomes the top edge, and the toolbar's behavior becomes the sidebar's. New Tab and the split buttons went with the toolbar; their shortcuts and the command palette still have them. |
 | Interface › Tab icons, Window | Tab icons: show zero to five pane icons per tab (down a side, tabs stop at three), focused pane first; use color always, for active panes, for active tabs, or never. The 158-entry program catalog uses sourced logos on solid tiles; shell variants use their pane's current terminal foreground/background, including OSC color changes. The legacy shell icon theme setting remains readable for compatibility but no longer overrides pane colors. Headers, hover cards, switchers, and activity rows share the tiles. Window: sidebar text size (small, medium or large; Linux has no system sidebar size to follow), and a gesture to toggle the sidebar (a two-finger touchpad swipe sideways, a swipe with Alt held, or off). Showing or hiding the sidebar always keeps the window's width, as tiling compositors expect. |
 | Interface › Gestures | Use trackpad gestures: spread two fingers over a pane to zoom it, pinch to restore it, and swipe for the sidebar. Pinches need a compositor with pointer gestures (Wayland `zwp_pointer_gestures_v1`). |
 | Interface › Padding | Padding X and Y, fill with program colors (off; automatic, which fills while a full-screen program runs along edges of one color; always, which extends full-screen edge cells and uniform shell edges without stretching mixed-color prompts), and include pane header. |
@@ -110,19 +110,19 @@ still need an account-owned test. The automated checks use an isolated Rex serve
 | Terminal › Colors | Improve text contrast (text below a 3:1 contrast ratio against its background is lifted just enough) and force theme palette for text (program colors become the perceptually nearest theme color, then contrast is corrected). Display P3 doesn't apply on Linux. |
 | Terminal › Selection | Copy on select. |
 | Server › Client Info | Client label (`client.set_label`). Remote control is always on. |
-| Server › Rex Server | Settings › Server shows whether the server is running, where, and for how long, with its version, build, platform, API revisions, process and session count. Compatibility compares the server's API revision with the revisions rexia speaks, and, for this computer's server, the installed `rex` with the running one: after an update it says the server is still the old version and offers Restart Server (also in the palette). Pending settings changes: web client origins changed since rexia last started the server, or a server rexia didn't start, show as pending until Restart Server applies them (rexia remembers which server process got which origins), and key bindings fetched from an older configuration or server process show as stale, with Reload Key Bindings. |
-| Server › Remote Address, Tailscale | Remote Address lists the addresses other devices can use (network listeners and built-in Tailscale's HTTPS address), who each lets in, whether its certificate is ready, and copies them. Pairing a device by QR code is the Mac and iOS apps' and isn't built; add the address as a host instead. Tailscale turns built-in Tailscale on and off, shows its state as it changes (starting, needs signing in, needs approval, running as its name and account), opens or asks for the sign-in link, limits access to your account or lets tailnet members in, sets the preferred hostname and renames the device, takes tags and a control server before signing in and shows them after, and signs out. Connect through this server's Tailscale (Rex for Mac's experimental setting; servers at API revision 32 and later) sets `outbound`, and then rexia opens connections to saved hosts on the tailnet (`.ts.net` names, the tailnet's MagicDNS suffix and Tailscale addresses) through the local server's `/api/tailnet/dial`, upgraded to `rex.bytes.v1` or, on older servers, `rex.tailnet.tcp.v1`. rexia otherwise speaks API revision 18, where `outbound` doesn't exist, so these two calls use a short connection of their own at revision 32. The server only takes these over its local socket, so they're shown read-only for remote hosts. Adding listeners such as `--extra-listen` stays a server start option. |
-| Remote Hosts | HTTPS, WebSocket and `ssh://[USER@]HOST[:PORT][/SOCKET]` hosts, kept on the home server (`hosts.put`, `hosts.remove`) and shared with other clients. SSH hosts go through the system `ssh` (your keys, agent and `~/.ssh/config`) and `rex __internal dial-stdio` on the host, as the Rex CLI does; Settings › Client & Hosts › SSH picks the agent ssh asks for keys: ssh's default (`SSH_AUTH_SOCK`, or `IdentityAgent` in `~/.ssh/config`), an agent found on this computer (the session's, systemd's ssh-agent, GnuPG, GNOME Keyring, 1Password or Bitwarden), or a custom socket. ssh gets it as `IdentityAgent`, with `SSH_AUTH_SOCK` set to match, and the agent's status says whether it answers and how many keys it holds. ssh's questions come to rexia (it's ssh's `SSH_ASKPASS`) and show above whatever's open, Settings included: Connect or Don't Connect for a host key ssh hasn't seen, a hidden field for a password or key passphrase, and a notice for touching a security key. A declined question isn't asked again while rexia reconnects; the host shows Retry, which asks again and reconnects at once (any disconnected host has Retry). The panes of an ssh:// host share one ssh connection (`ControlMaster=auto`, open 60 s after its last use), so one answer covers them all. A host whose rex closes without answering (one too old to relay, first on its PATH) says so and what to check. tests/live_ssh_remote.rs reaches a real second machine through the system ssh when REXIA_TEST_SSH_HOST names one. Up and down arrows reorder the hosts in Settings and the sidebar; the order is rexia's own (`host_order`), since the server's host list has none. |
+| Server › Rex Server | Settings › Server shows whether the server is running, where, and for how long, with its version, build, platform, API revisions, process and session count. Compatibility compares the server's API revision with the revisions Rexia speaks, and, for this computer's server, the installed `rex` with the running one: after an update it says the server is still the old version and offers Restart Server (also in the palette). Pending settings changes: web client origins changed since Rexia last started the server, or a server Rexia didn't start, show as pending until Restart Server applies them (Rexia remembers which server process got which origins), and key bindings fetched from an older configuration or server process show as stale, with Reload Key Bindings. |
+| Server › Remote Address, Tailscale | Remote Address lists the addresses other devices can use (network listeners and built-in Tailscale's HTTPS address), who each lets in, whether its certificate is ready, and copies them. Pairing a device by QR code is the Mac and iOS apps' and isn't built; add the address as a host instead. Tailscale turns built-in Tailscale on and off, shows its state as it changes (starting, needs signing in, needs approval, running as its name and account), opens or asks for the sign-in link, limits access to your account or lets tailnet members in, sets the preferred hostname and renames the device, takes tags and a control server before signing in and shows them after, and signs out. Connect through this server's Tailscale (Rex for Mac's experimental setting; servers at API revision 32 and later) sets `outbound`, and then Rexia opens connections to saved hosts on the tailnet (`.ts.net` names, the tailnet's MagicDNS suffix and Tailscale addresses) through the local server's `/api/tailnet/dial`, upgraded to `rex.bytes.v1` or, on older servers, `rex.tailnet.tcp.v1`. Rexia otherwise speaks API revision 18, where `outbound` doesn't exist, so these two calls use a short connection of their own at revision 32. The server only takes these over its local socket, so they're shown read-only for remote hosts. Adding listeners such as `--extra-listen` stays a server start option. |
+| Remote Hosts | HTTPS, WebSocket and `ssh://[USER@]HOST[:PORT][/SOCKET]` hosts, kept on the home server (`hosts.put`, `hosts.remove`) and shared with other clients. SSH hosts go through the system `ssh` (your keys, agent and `~/.ssh/config`) and `rex __internal dial-stdio` on the host, as the Rex CLI does; Settings › Client & Hosts › SSH picks the agent ssh asks for keys: ssh's default (`SSH_AUTH_SOCK`, or `IdentityAgent` in `~/.ssh/config`), an agent found on this computer (the session's, systemd's ssh-agent, GnuPG, GNOME Keyring, 1Password or Bitwarden), or a custom socket. ssh gets it as `IdentityAgent`, with `SSH_AUTH_SOCK` set to match, and the agent's status says whether it answers and how many keys it holds. ssh's questions come to Rexia (it's ssh's `SSH_ASKPASS`) and show above whatever's open, Settings included: Connect or Don't Connect for a host key ssh hasn't seen, a hidden field for a password or key passphrase, and a notice for touching a security key. A declined question isn't asked again while Rexia reconnects; the host shows Retry, which asks again and reconnects at once (any disconnected host has Retry). The panes of an ssh:// host share one ssh connection (`ControlMaster=auto`, open 60 s after its last use), so one answer covers them all. A host whose rex closes without answering (one too old to relay, first on its PATH) says so and what to check. tests/live_ssh_remote.rs reaches a real second machine through the system ssh when REXIA_TEST_SSH_HOST names one. Up and down arrows reorder the hosts in Settings and the sidebar; the order is Rexia's own (`host_order`), since the server's host list has none. |
 | Integrations › Coding Agents, Agent Behavior | Integrate with available agents installs or removes Rex's skill and session hooks with `rex skill setup` and `rex skill remove` on this computer, for Claude Code, Codex, OpenCode and Pi; each agent's row says whether it was found and whether its skill and hook are installed, from an older Rex, or held by another skill named rex, and an Update button appears when they're out of date. Let agents name sessions passes `--session-naming`. Install Rex for Agents (`client.agents.setup`) runs setup from the palette and says what changed. |
-| Interface › Animation | Animation style: Snappy (120 ms, settling fast), Natural (260 ms, easing in and out) or Off. Panes glide to their new places when the layout changes, new panes fade in, the active border fades or moves at the same pace, and the sidebar slides in and out. Terminals keep their size while things move and resize once at the end. Closing panes don't animate. Linux has no system Reduce Motion setting rexia reads. |
+| Interface › Animation | Animation style: Snappy (120 ms, settling fast), Natural (260 ms, easing in and out) or Off. Panes glide to their new places when the layout changes, new panes fade in, the active border fades or moves at the same pace, and the sidebar slides in and out. Terminals keep their size while things move and resize once at the end. Closing panes don't animate. Linux has no system Reduce Motion setting Rexia reads. |
 | Terminal › Keyboard | Show key sequence hints: after a sequence's first key (such as a tmux-style prefix), the keys that can come next show, or with it off only the mode does. The Option key setting is macOS-only (Alt always sends Alt). |
 | Terminal › Scrolling, Resizing | Smooth scrolling: touchpad scrolling moves history by pixels, drawing the text part of a line lower or higher between whole lines; mouse wheels still move three lines a notch. Smooth terminal resizing: when a pane changes size, its text reflows here on that frame without waiting for the server, including while panes glide during animations (the server is asked once they settle). |
 | Terminal › Selection | Copy on select; selection foreground (the theme's, the accent, the program's own colors, or one of the 16 terminal colors) and background (the theme's, the accent, or a terminal color); rounded corners, which round only the selection's outer corners so touching rows stay joined; and a shine that sweeps across the selection to confirm each copy. |
 | Terminal › Links | Ctrl+click opens web, mail and file links at once. Links that open other apps, such as ssh://, ask first (Cancel, Always Open, Open), always open, or never open; Always Open remembers the link's app and host (`ssh://build`), and Trusted links lists them with Remove. Links that carry code, such as `javascript:` and `data:`, never open. |
 | Terminal › Integrated Path Browser | Show recently used paths: the last paths chosen in Insert Path and Go to Directory come first (up to 8, files only in Insert Path), kept per host so every session on it shares them. |
 | Terminal › Titles, Shell | Prefer generated titles names panes and tabs after the running program and its directory (`nvim · rexia`) instead of titles programs set. Startup command: a program alone starts as the shell (so a shell such as fish starts as a login shell); with arguments it runs directly. It applies to new terminals on local hosts only, so remote hosts keep their own shells. Empty runs the login shell. |
-| Developer › Local API, Web Client Origins | Settings › Developer shows the local server's API address with Copy. Web client origins: add a browser origin or wildcard subdomain (`https://*.example.com`), see the list, and remove entries. Rex servers take origins only as a start option, so rexia passes them as `--websocket-origin-pattern` when it starts the server with Restart Server; a server started some other way (such as by systemd) needs them in its own command line. |
-| Developer › Rex Installation | Location: the rex on PATH, or your own build, given as an executable or a source checkout with one in bin, build, dist or out. Installation status checks it runs and is rex, and shows its version, commit, build time and SHA-256, each with Copy. Restart Server, agent setup (`rex skill`) and the installed-version check all run the chosen rex. rexia doesn't build a checkout itself. Developer Mode and App Version are macOS app options. |
+| Developer › Local API, Web Client Origins | Settings › Developer shows the local server's API address with Copy. Web client origins: add a browser origin or wildcard subdomain (`https://*.example.com`), see the list, and remove entries. Rex servers take origins only as a start option, so Rexia passes them as `--websocket-origin-pattern` when it starts the server with Restart Server; a server started some other way (such as by systemd) needs them in its own command line. |
+| Developer › Rex Installation | Location: the rex on PATH, or your own build, given as an executable or a source checkout with one in bin, build, dist or out. Installation status checks it runs and is rex, and shows its version, commit, build time and SHA-256, each with Copy. Restart Server, agent setup (`rex skill`) and the installed-version check all run the chosen rex. Rexia doesn't build a checkout itself. Developer Mode and App Version are macOS app options. |
 | Developer › Experimental | Terminal anchoring: Top, or Bottom, which moves the text down by the part of a line left over so it sits on the pane's bottom edge. New quick switcher: Go to Anything lists every program reporting a status on its own row (several in one pane each get one, most urgent first), then every session and pane. Update experiments are macOS app options. |
 | App Icon, Launch | Not applicable: macOS app options. |
 
@@ -241,7 +241,7 @@ Working:
   terminal behind it. A click on the dimmed backdrop still closes Settings.
 
 - Settings › Shortcuts (Rex for Mac's Shortcuts page, from preview.8): every action,
-  rexia's and the server's own, with its keys and where they come from (Default, Yours,
+  Rexia's and the server's own, with its keys and where they come from (Default, Yours,
   or the init.lua line, both when init.lua binds it too), filtered as you type. Change…
   records a new key and comes back to the page; Remove leaves an action without a key;
   Reset puts the default back, asking first when another action has taken that key and
@@ -276,8 +276,8 @@ Working:
   Tab, Mute Tab, Close Other Tabs, Close Tab). A muted tab shows a crossed-out speaker and
   keeps its status mark, but its programs send no desktop notifications (status reports or
   their own OSC 9 and 777), play no sounds and add nothing to the launcher badge. Mutes are
-  saved with rexia's settings, so they last across launches, and they hold for tabs in
-  sessions that aren't on screen: rexia asks the server where those panes sit. Mute or
+  saved with Rexia's settings, so they last across launches, and they hold for tabs in
+  sessions that aren't on screen: Rexia asks the server where those panes sit. Mute or
   Unmute Tab is also in the palette (`client.tab.mute`).
 
 - Hover cards: resting the pointer on a tab in the sidebar shows a card
@@ -302,7 +302,7 @@ Working:
   names each program and what it's doing; clicking one goes to its pane, Enter closes and
   Escape keeps them. Closing a session always asks, and names its busy programs too.
 
-- Braille (U+2800–28FF) and block elements (U+2580–259F) are drawn by rexia rather than
+- Braille (U+2800–28FF) and block elements (U+2580–259F) are drawn by Rexia rather than
   taken from a font, as Ghostty does: braille as square dots on a 2 × 4 grid sized to the
   cell, blocks and shades as exact fills, on whole device pixels. Fonts such as
   DepartureMono have no braille, and the fallback font's dots (some draw the unset ones
@@ -338,8 +338,8 @@ Working:
 
 - Open Onboarding Session… (`client.onboarding`) opens a session with the server's
   onboarding block (`com.superlogical.onboarding`), or shows the one already open. The
-  server keeps its step, so every client showing it stays together; rexia draws its own
-  Linux steps: welcome, how rexia looks (tabs and pane spacing), keys (where init.lua is,
+  server keeps its step, so every client showing it stays together; Rexia draws its own
+  Linux steps: welcome, how Rexia looks (tabs and pane spacing), keys (where init.lua is,
   Change Shortcut), coding agents (Install Rex for Agents), and done (close the session).
   It doesn't migrate other terminals' settings the way Rex for Mac's walkthrough does.
 
@@ -353,14 +353,14 @@ Working:
   and shared memory; placements with cell sizes, offsets, source rectangles and z-index
   in all three layers (below backgrounds, below text, above text); Unicode placeholders
   (virtual placements, as tmux-friendly tools use); placements relative to other
-  placements; animations; deletion; and images already on screen when rexia attaches.
+  placements; animations; deletion; and images already on screen when Rexia attaches.
   The Rex server answers programs' queries, so programs see support. Images scale from
-  the server's cell size to rexia's. For a remote server, files, temporary files and
+  the server's cell size to Rexia's. For a remote server, files, temporary files and
   shared memory name things on that machine, so only directly sent images show.
-- The server's keymap, including modes, sequences and init.lua bindings. rexia's
+- The server's keymap, including modes, sequences and init.lua bindings. Rexia's
   defaults apply until the server answers.
 - Remote control: with Settings › Client & Hosts › Remote Control on (off by default, as
-  in Rex), other clients' `client.perform` requests run in rexia and are answered with
+  in Rex), other clients' `client.perform` requests run in Rexia and are answered with
   `client.reply`; otherwise they're refused. Actions, from any client or a server's keymap,
   can't change the startup command, app links, the SSH agent, the rex location or Remote
   Control itself: those open in Settings instead.
@@ -375,14 +375,14 @@ Working:
   tab per session, so windows sharing a session each keep the tab they show. Preferences
   changed in one window reach the others. Only the first window sends desktop
   notifications, so they aren't doubled.
-- Change Shortcut gives one of rexia's actions a new key (or none). It's saved in rexia's
-  settings and sent as rexia's own default layer, so bindings in init.lua still win.
+- Change Shortcut gives one of Rexia's actions a new key (or none). It's saved in Rexia's
+  settings and sent as Rexia's own default layer, so bindings in init.lua still win.
 - Restart Server asks first, stops this computer's server, and starts it again with
-  `rex server start`; sessions come back and rexia reconnects.
-- Toggle Visibility brings rexia to the front, or minimizes it when it's in front. Wayland
+  `rex server start`; sessions come back and Rexia reconnects.
+- Toggle Visibility brings Rexia to the front, or minimizes it when it's in front. Wayland
   gives apps no global shortcuts, so bind it in the compositor, for example in niri:
   `Mod+Grave { spawn "rex" "do" "-C" "rexia" "client.visibility.toggle"; }` (after setting
-  rexia's client label to `rexia` in Settings › Client & Hosts).
+  Rexia's client label to `rexia` in Settings › Client & Hosts).
 - Several hosts in one sidebar, streaming only the host on screen, with reconnects.
 - Servers that only speak API revisions below 8 are refused, with a message to update the
   server.

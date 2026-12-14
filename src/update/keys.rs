@@ -31,7 +31,7 @@ pub(super) fn verify_with(keys: &[&str], sums: &str, signature: &str) -> Result<
             .is_ok_and(|key| key.verify(sums.as_bytes(), &signature, false).is_ok())
     });
     if !signed {
-        return Err("The release isn't signed with rexia's key.".into());
+        return Err("The release isn't signed with Rexia's key.".into());
     }
     let version = signature
         .trusted_comment()

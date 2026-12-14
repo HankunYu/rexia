@@ -47,7 +47,7 @@ pub fn decide(link: &str, policy: AppLinks, trusted: &[String]) -> LinkDecision 
         return LinkDecision::Open;
     }
     let Some(key) = trust_key(link) else {
-        return LinkDecision::Refuse("rexia doesn't open links like this one".into());
+        return LinkDecision::Refuse("Rexia doesn't open links like this one".into());
     };
     match policy {
         AppLinks::Never => {

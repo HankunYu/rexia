@@ -1,4 +1,4 @@
-# rexia
+# Rexia
 
 A native Linux client for [Rex](https://www.superlogical.com/rex), built on
 [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) and themed by
@@ -7,21 +7,21 @@ including Rex v0.1.0-preview.21) and follows Noctalia's palette, corner
 radius, borders, and fonts. The interface and the terminal can each follow one of
 Ghostty's themes, or a Ghostty or iTerm theme you import, instead of Noctalia's colors.
 
-rexia is unofficial and isn't affiliated with Superlogical.
+Rexia is unofficial and isn't affiliated with Superlogical.
 
 See [docs/parity.md](docs/parity.md) for how it compares with Rex for Mac.
 
 ## Noctalia integration
 
-rexia follows Noctalia's palette, corner radius, borders, fonts, and
+Rexia follows Noctalia's palette, corner radius, borders, fonts, and
 accessibility settings, and reloads them whenever Noctalia's theme changes.
 
 ### Palette
 
-rexia reads its palette from the first of:
+Rexia reads its palette from the first of:
 
 1. `$XDG_CONFIG_HOME/rexia/noctalia.toml` — written by Noctalia from a user
-   template. This is the file that keeps rexia in sync.
+   template. This is the file that keeps Rexia in sync.
 2. Another enabled user template whose output has the same `mode` + `[colors]`
    format.
 3. `$XDG_CONFIG_HOME/noctalia/colors.json` — Noctalia v4's legacy file.
@@ -29,7 +29,7 @@ rexia reads its palette from the first of:
 
 ### Registering the template
 
-For rexia to track Noctalia's palette, register the bundled template as a user
+For Rexia to track Noctalia's palette, register the bundled template as a user
 template in Noctalia. Run:
 
 ```sh
@@ -46,7 +46,7 @@ noctalia msg templates-apply
 
 You also need `enableUserTheming = true` under `[templates]` in Noctalia's
 `settings.json`. Once set, Noctalia runs `templates-apply` automatically on
-every theme change, and rexia's file watcher picks up the new colors within
+every theme change, and Rexia's file watcher picks up the new colors within
 milliseconds.
 
 ### Shell style
@@ -70,12 +70,12 @@ session if there's none. Run it again to update. Set `REXIA_FORMAT` to `deb`,
 also attached to each [release](https://github.com/hackrdotsh/rexia/releases),
 for x86_64 and aarch64. On NixOS or with Nix, run `nix run github:hackrdotsh/rexia`.
 
-rexia needs a Wayland or X11 session with Vulkan, and a running Rex server. It
+Rexia needs a Wayland or X11 session with Vulkan, and a running Rex server. It
 never starts or stops one.
 
 ### Updates
 
-Once a day, rexia checks GitHub for a newer release. When there is one, a
+Once a day, Rexia checks GitHub for a newer release. When there is one, a
 notice at the bottom right offers it. Nothing downloads until you choose
 Install. The AppImage replaces itself. The `.deb`, `.rpm`, and Arch Linux
 packages install the update with your package manager after an administrator
@@ -84,7 +84,7 @@ offer hides that version until a newer one comes out.
 
 A check downloads the latest release's `SHA256SUMS` and its signature, with a
 plain `rexia` User-Agent, so GitHub sees your address but nothing else. Turn
-checks off in Settings › Notifications › Updates; rexia then makes no requests
+checks off in Settings › Notifications › Updates; Rexia then makes no requests
 for updates. Check for Updates in the command palette checks right away.
 
 ## Development requirements
@@ -122,7 +122,7 @@ pins Zig 0.17 and the libghostty-vt source, so builds don't download anything.
 or Ubuntu host prepared by `packaging/build-deps.sh`, which installs the system
 libraries and pinned versions of Rust, Zig, nfpm, linuxdeploy, and appimagetool.
 `packaging/smoke-test.sh PACKAGE` installs a built package on a fresh
-distribution and checks that rexia starts. To build without changing your
+distribution and checks that Rexia starts. To build without changing your
 system, run both in a container:
 
 ```sh
@@ -150,7 +150,7 @@ The publish job signs each release's `SHA256SUMS` with
 [minisign](https://jedisct1.github.io/minisign/), putting `rexia VERSION` in the
 signed trusted comment, and attaches `SHA256SUMS.minisig`. The secret key is the
 `MINISIGN_SECRET_KEY` secret of the `release` environment, which only `v*` tags
-can use. rexia trusts the release key and an offline backup key, both in
+can use. Rexia trusts the release key and an offline backup key, both in
 `src/update/keys.rs`. To rotate, sign with the backup key, and replace the lost
 key with a new backup in a release signed by it.
 
@@ -163,14 +163,14 @@ minisign -V -P RWTvdBtBZudB+iwXajT41v6fl6qnpeNDspq6PFS9SaOaaunCpWdq6RzM -m SHA25
 ### Package updates
 
 `rexia-install-update` installs a package update as root, through the
-`dev.hackr.rexia.install-update` polkit action. It takes no arguments. rexia
+`dev.hackr.rexia.install-update` polkit action. It takes no arguments. Rexia
 streams it the release's `SHA256SUMS`, signature, and package. It installs only
 when the signature checks against the keys built into it, the version is newer
 than its own, and the package is the one `SHA256SUMS` lists for the format in
 `/usr/share/rexia/package-format`. It keeps the package in a root-owned
 directory under `/var/cache/rexia-update` while it checks and installs it. The
 packages install the helper, its policy, and the format file. A package built
-some other way has no format file, so rexia only says that an update is out.
+some other way has no format file, so Rexia only says that an update is out.
 
 ### Privileged local ports
 

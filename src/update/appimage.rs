@@ -37,7 +37,7 @@ fn create_beside(appimage: &Path) -> Result<(PathBuf, File), String> {
         .open(&path)
         .map_err(|error| match error.kind() {
             std::io::ErrorKind::PermissionDenied => format!(
-                "rexia can't write to {}, so it can't update the AppImage there.",
+                "Rexia can't write to {}, so it can't update the AppImage there.",
                 directory.display()
             ),
             _ => format!("Couldn't start the download: {error}."),

@@ -245,7 +245,7 @@ impl Workspace {
             "local-api",
             "Local API URL",
             url.as_deref()
-                .unwrap_or("No local host: rexia only connects to remote hosts."),
+                .unwrap_or("No local host: Rexia only connects to remote hosts."),
             theme,
         );
         if let Some(url) = url {

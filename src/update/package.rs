@@ -137,7 +137,7 @@ pub fn check(
     let Verified { version, sums } = keys(sums, signature)?;
     if !newer(&version, current) {
         return Err(format!(
-            "rexia {version} isn't newer than the installed {current}."
+            "Rexia {version} isn't newer than the installed {current}."
         ));
     }
     let name = package_name(format, &version);

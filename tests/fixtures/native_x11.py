@@ -170,7 +170,7 @@ class X11:
                     try:
                         attrs = WindowAttributes()
                         if (
-                            name.value == b"rexia"
+                            name.value == b"Rexia"
                             and self.attributes(self.display, window, C.byref(attrs))
                             and attrs.map_state == 2
                         ):

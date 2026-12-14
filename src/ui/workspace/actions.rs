@@ -268,7 +268,7 @@ impl Workspace {
     /// The app, system, server and keymap state, for bug reports.
     pub(super) fn debug_report(&self) -> String {
         let mut report = format!(
-            "rexia {}\nOS: {} {}\nWayland display: {}\n",
+            "Rexia {}\nOS: {} {}\nWayland display: {}\n",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
             std::env::consts::ARCH,
@@ -319,14 +319,14 @@ impl Workspace {
             };
             let result = if !self.settings.remote_control {
                 Err(refused(
-                    "Remote Control is off. Turn it on in rexia's Settings › Client & Hosts.",
+                    "Remote Control is off. Turn it on in Rexia's Settings › Client & Hosts.",
                 ))
             } else if actions::find(&request.action).is_some() {
                 self.run_action(&request.action, args, &request.origin, target, window, cx)
             } else {
                 Err((
                     "not_supported".into(),
-                    format!("rexia has no action {}", request.action),
+                    format!("Rexia has no action {}", request.action),
                 ))
             };
             self.host().handle.send(HostCommand::PerformReply {
@@ -460,7 +460,7 @@ impl Workspace {
                 cx.spawn(async move |_, cx| {
                     let server = host.request("server.version", json!({})).await.ok();
                     let text = format!(
-                        "rexia {}\nRex server {} (API revision {})",
+                        "Rexia {}\nRex server {} (API revision {})",
                         env!("CARGO_PKG_VERSION"),
                         server
                             .as_ref()
@@ -968,7 +968,7 @@ impl Workspace {
             "pane.send_key" => {
                 let spelling = arg(args, "key").ok_or_else(|| refused("Send Key needs a key"))?;
                 let key = keys::event_from_spelling(spelling)
-                    .ok_or_else(|| refused(format!("rexia can't send {spelling}")))?;
+                    .ok_or_else(|| refused(format!("Rexia can't send {spelling}")))?;
                 let (session, block) = (need_session()?, need_block()?);
                 self.host().handle.send(HostCommand::Input {
                     session_id: session.clone(),
@@ -1041,7 +1041,7 @@ impl Workspace {
             other => {
                 return Err((
                     "not_supported".into(),
-                    format!("rexia can't perform {other} yet"),
+                    format!("Rexia can't perform {other} yet"),
                 ));
             }
         }

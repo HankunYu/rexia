@@ -93,7 +93,7 @@ fn install() -> Result<(), String> {
     }
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
     let format = Format::installed()
-        .ok_or_else(|| "rexia wasn't installed from one of its own packages.".to_owned())?;
+        .ok_or_else(|| "Rexia wasn't installed from one of its own packages.".to_owned())?;
     let _lock = lock()?;
 
     let mut input = io::stdin().lock();
@@ -132,7 +132,7 @@ fn install() -> Result<(), String> {
         .find(|line| !line.trim().is_empty())
         .unwrap_or("The package manager failed.");
     Err(format!(
-        "Installing rexia {} failed: {}",
+        "Installing Rexia {} failed: {}",
         checked.version,
         line.trim()
     ))

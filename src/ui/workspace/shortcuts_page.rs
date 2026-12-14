@@ -278,7 +278,7 @@ impl Workspace {
     /// Your changes as init.lua lines: defaults you replaced or removed are unbound, and
     /// new keys bound.
     pub fn shortcuts_as_lua(&self) -> String {
-        let mut lines = vec!["-- rexia's shortcut changes, for ~/.config/rex/init.lua".to_owned()];
+        let mut lines = vec!["-- Rexia's shortcut changes, for ~/.config/rex/init.lua".to_owned()];
         for (name, keys) in &self.settings.shortcuts {
             if let Some(binding) = actions::ModeShortcut::find(name) {
                 let mode = binding.mode;

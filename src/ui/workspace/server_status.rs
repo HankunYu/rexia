@@ -84,28 +84,28 @@ impl Finding {
     pub fn message(&self) -> String {
         match self {
             Finding::Compatible { revision } => {
-                format!("Compatible: the server speaks API revision {revision}, as rexia does.")
+                format!("Compatible: the server speaks API revision {revision}, as Rexia does.")
             }
             Finding::OlderServer { server } => format!(
-                "The server speaks API revision {server}, older than rexia's {API_REVISION}. \
-                 rexia works, but what newer revisions add stays off until the server is updated."
+                "The server speaks API revision {server}, older than Rexia's {API_REVISION}. \
+                 Rexia works, but what newer revisions add stays off until the server is updated."
             ),
             Finding::NewerServer { server } => format!(
-                "The server speaks API revision {server}, newer than rexia's {API_REVISION}. \
-                 rexia works with what it knows; update rexia for the rest."
+                "The server speaks API revision {server}, newer than Rexia's {API_REVISION}. \
+                 Rexia works with what it knows; update Rexia for the rest."
             ),
             Finding::PendingOrigins {
                 started_by_rexia: true,
-            } => "Web client origins changed since rexia started the server. Restart the \
+            } => "Web client origins changed since Rexia started the server. Restart the \
                  server to apply them."
                 .into(),
             Finding::PendingOrigins {
                 started_by_rexia: false,
-            } => "This server wasn't started by rexia, so the web client origins in \
+            } => "This server wasn't started by Rexia, so the web client origins in \
                  Settings › Developer may not apply. Restart the server to apply them."
                 .into(),
             Finding::StaleKeymap => {
-                "The key bindings rexia has are from an older configuration or server. \
+                "The key bindings Rexia has are from an older configuration or server. \
                  Reload them to use the current ones."
                     .into()
             }
@@ -419,7 +419,7 @@ impl Workspace {
                 detail(
                     "API revision",
                     format!(
-                        "{} (supports {} to {}); rexia speaks {MIN_API_REVISION} to {API_REVISION}",
+                        "{} (supports {} to {}); Rexia speaks {MIN_API_REVISION} to {API_REVISION}",
                         number(version, "api_revision"),
                         version
                             .and_then(|v| v["api_min_revision"].as_u64())
@@ -465,7 +465,7 @@ impl Workspace {
                 row(
                     "server-compatibility",
                     "Compatibility",
-                    "How this server and rexia fit together.",
+                    "How this server and Rexia fit together.",
                     theme,
                 )
                 .when(stale, |r| {

@@ -9,7 +9,7 @@ release: 1
 maintainer: hackr <hackr@hackr.sh>
 description: Native Linux client for Rex
 section: x11
-vendor: rexia
+vendor: Rexia
 homepage: https://rexia.app
 
 contents:
