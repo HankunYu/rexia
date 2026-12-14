@@ -6,7 +6,7 @@ pub const PROGRAMS: &[ProgramIcon] = &[
     program!("dotnet", ".Net", ["dotnet"], 13, 0x512bd4, None, IconKind::Brand, "dotnet.svg"),
     program!("amp", "Amp", ["amp"], 11, 0xe84142, None, IconKind::Brand, "amp.svg"),
     program!("android", "Android", ["adb", "emulator", "sdkmanager"], 10, 0x3ddc84, None, IconKind::Brand, "android.svg"),
-    program!("antigravity", "Antigravity", ["antigravity"], 13, 0x4285f4, None, IconKind::Brand, "antigravity.svg"),
+    program!("antigravity", "Antigravity", ["antigravity", "agy"], 13, 0x4285f4, None, IconKind::Brand, "antigravity.svg"),
     program!("apple-container", "Apple Container", ["container"], 14, 0x647189, None, IconKind::Brand, "apple-container.svg"),
     program!("azure", "Azure", ["az", "azd"], 12, 0x0078d4, None, IconKind::Brand, "azure.svg"),
     program!("bat", "Bat", ["bat", "batcat"], 13, 0x31369e, None, IconKind::Brand, "bat.svg"),
