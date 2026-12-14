@@ -5112,7 +5112,7 @@ dependencies = [
 
 [[package]]
 name = "rexia"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "ashpd",
