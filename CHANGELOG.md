@@ -7,6 +7,17 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Terminal › Scrolling › Inertial scrolling: on Wayland, a
+  touchpad scroll in a terminal keeps going after your fingers lift and slows
+  to a stop. It's on by default.
+
+### Fixed
+
+- With smooth scrolling off, or in a program that takes the mouse wheel such
+  as Vim, touchpad scrolls of less than a line add up instead of being lost.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added
