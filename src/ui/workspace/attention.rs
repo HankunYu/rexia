@@ -275,7 +275,7 @@ impl Workspace {
                         model
                             .session(&note.session_id)
                             .map(|s| s.label.clone())
-                            .unwrap_or_else(|| "rexia".into())
+                            .unwrap_or_else(|| "Rexia".into())
                     } else {
                         note.title.clone()
                     };

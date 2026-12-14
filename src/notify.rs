@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use zbus::{Connection, proxy, zvariant::Value};
 
-const APP_NAME: &str = "rexia";
+const APP_NAME: &str = "Rexia";
 const APP_ID: &str = "dev.hackr.rexia";
 
 #[proxy(

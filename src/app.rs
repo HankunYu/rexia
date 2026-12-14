@@ -116,7 +116,7 @@ pub fn open_workspace(
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_background,
             titlebar: Some(TitlebarOptions {
-                title: Some("rexia".into()),
+                title: Some("Rexia".into()),
                 ..Default::default()
             }),
             app_id: Some("dev.hackr.rexia".into()),
