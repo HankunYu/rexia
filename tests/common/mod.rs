@@ -127,14 +127,22 @@ pub fn shot_dir() -> PathBuf {
     dir
 }
 
-/// Settings with one host, `test`, at `address`, showing `session`.
-pub fn test_settings(address: &str, session: &str) -> Settings {
+/// Settings with one host, `test`, at `address`.
+pub fn test_settings(address: &str, _session: &str) -> Settings {
     Settings {
         hosts: vec![HostConfig {
             id: "test".into(),
             label: "flareon".into(),
             endpoint: address.into(),
         }],
+        ..Default::default()
+    }
+}
+
+/// Local state that restores `session` on host `test`.
+pub fn test_state(session: &str) -> rexia::settings::State {
+    rexia::settings::State {
+        last_host: Some("test".into()),
         last_session: Some(session.into()),
         ..Default::default()
     }
@@ -149,22 +157,38 @@ pub struct Harness {
 impl Harness {
     /// A workspace window attached to `address`, showing `session`.
     pub fn open(address: &str, session: &str, width: f32, height: f32) -> Self {
-        Self::open_with(test_settings(address, session), width, height)
+        Self::open_with_state(
+            test_settings(address, session),
+            test_state(session),
+            width,
+            height,
+        )
     }
 
     /// A workspace window with these settings, as rexia launched with them would be.
     pub fn open_with(settings: Settings, width: f32, height: f32) -> Self {
-        Self::open_with_path(settings, None, width, height)
+        Self::open_with_state(settings, rexia::settings::State::default(), width, height)
+    }
+
+    pub fn open_with_state(
+        settings: Settings,
+        state: rexia::settings::State,
+        width: f32,
+        height: f32,
+    ) -> Self {
+        Self::open_with_path(settings, state, None, width, height)
     }
 
     pub fn open_with_path(
         settings: Settings,
+        state: rexia::settings::State,
         path: Option<PathBuf>,
         width: f32,
         height: f32,
     ) -> Self {
         Self::open_with_renderer(
             settings,
+            state,
             path,
             width,
             height,
@@ -174,6 +198,7 @@ impl Harness {
 
     pub fn open_with_renderer(
         settings: Settings,
+        state: rexia::settings::State,
         path: Option<PathBuf>,
         width: f32,
         height: f32,
@@ -187,7 +212,7 @@ impl Harness {
         });
         let window = cx
             .open_window(size(px(width), px(height)), |window, cx| {
-                cx.new(|cx| Workspace::new(settings, path, false, window, cx))
+                cx.new(|cx| Workspace::new(settings, path, state, None, false, window, cx))
             })
             .unwrap();
         let host = cx.update(|cx| window.read(cx).unwrap().host().handle.clone());

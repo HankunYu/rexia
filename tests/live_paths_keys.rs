@@ -47,7 +47,7 @@ fn key_hints_and_recent_paths() {
     h.press("enter");
     // It's remembered once the pane has gone there.
     let recent = h.wait_ui("the recent path", |ws| {
-        let recent = ws.settings.recent_paths.clone();
+        let recent = ws.state.recent_paths.clone();
         recent
             .values()
             .any(|paths| paths.first().map(String::as_str) == Some("/tmp/"))

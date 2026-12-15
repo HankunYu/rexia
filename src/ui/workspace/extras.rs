@@ -74,7 +74,7 @@ impl Workspace {
                 // The new server has these origins; which process it is shows once rexia
                 // reconnects.
                 if problem.is_none() {
-                    ws.update_settings(
+                    ws.update_state(
                         move |s| {
                             s.applied_origins.insert(
                                 host,

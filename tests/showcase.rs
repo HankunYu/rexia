@@ -501,7 +501,6 @@ impl Look {
                 label: "workstation".into(),
                 endpoint: address.into(),
             }],
-            last_session: Some(session.into()),
             themes: ThemeChoice {
                 interface: Some(self.theme.into()),
                 terminal: Some(self.theme.into()),
@@ -722,7 +721,14 @@ fn showcase_renders_randomized_looks() {
         let settings = look.settings(&address, &session, &launcher.display().to_string());
         let window = cx
             .open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
-                cx.new(|cx| Workspace::new(settings, None, false, window, cx))
+                cx.new(|cx| {
+                    let state = rexia::settings::State {
+                        last_host: Some("test".into()),
+                        last_session: Some(session.clone()),
+                        ..Default::default()
+                    };
+                    Workspace::new(settings, None, state, None, false, window, cx)
+                })
             })
             .unwrap();
         let host = cx.update(|cx| window.read(cx).unwrap().host().handle.clone());

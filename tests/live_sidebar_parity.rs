@@ -173,12 +173,12 @@ fn host_filter_keeps_checkboxes_independent_and_saves_the_solo_choice() {
     });
     assert!(h.cx.update(|cx| {
         let ws = second.read(cx).unwrap();
-        ws.settings.sidebar.host_selected("alt") && !ws.settings.sidebar.host_selected("test")
+        ws.state.sidebar.host_selected("alt") && !ws.state.sidebar.host_selected("test")
     }));
     click(&mut h, "host-filter:check:test");
     assert!(h.cx.update(|cx| {
         let ws = second.read(cx).unwrap();
-        ws.settings.sidebar.host_selected("alt") && ws.settings.sidebar.host_selected("test")
+        ws.state.sidebar.host_selected("alt") && ws.state.sidebar.host_selected("test")
     }));
 
     // Searching is scoped to the checked hosts too.

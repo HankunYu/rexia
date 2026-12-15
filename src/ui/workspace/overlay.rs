@@ -1023,7 +1023,7 @@ impl Workspace {
         } else {
             path.to_owned()
         };
-        self.update_settings(
+        self.update_state(
             move |s| {
                 let recent = s.recent_paths.entry(host).or_default();
                 recent.retain(|p| *p != entry);

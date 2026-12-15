@@ -322,6 +322,10 @@ fn workspace_shows_sessions_tabs_splits_and_floating_panes() {
             label: "workstation".into(),
             endpoint: address.clone(),
         }],
+        ..Default::default()
+    };
+    let state = rexia::settings::State {
+        last_host: Some("test".into()),
         last_session: Some(session.clone()),
         ..Default::default()
     };
@@ -329,7 +333,7 @@ fn workspace_shows_sessions_tabs_splits_and_floating_panes() {
     cx.update(|cx| cx.set_global(theme.clone()));
     let window = cx
         .open_window(size(px(1440.), px(860.)), |window, cx| {
-            cx.new(|cx| Workspace::new(settings, None, false, window, cx))
+            cx.new(|cx| Workspace::new(settings, None, state, None, false, window, cx))
         })
         .unwrap();
     let workspace = window;

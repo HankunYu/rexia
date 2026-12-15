@@ -52,7 +52,18 @@ pub fn run() -> anyhow::Result<()> {
         .config
         .clone()
         .unwrap_or_else(settings::default_path);
+    let state_path = options
+        .config
+        .as_ref()
+        .map(|p| p.with_file_name("state.toml"))
+        .unwrap_or_else(settings::default_state_path);
     let mut settings = Settings::load(&path)?;
+    let mut state = if state_path.exists() {
+        settings::State::load(&state_path)?
+    } else {
+        // Migrate legacy local-state fields from an older settings.toml.
+        settings::State::load(&path).unwrap_or_default()
+    };
     let save_path = if let Some(server) = &options.server {
         // A one-off server replaces the host list for this run and isn't saved.
         settings.hosts = vec![HostConfig {
@@ -60,13 +71,14 @@ pub fn run() -> anyhow::Result<()> {
             label: server.clone(),
             endpoint: server.clone(),
         }];
-        settings.last_host = None;
+        state.last_host = None;
         None
     } else {
         Some(path)
     };
+    let save_state_path = options.server.is_none().then_some(state_path);
     if let Some(session) = options.session.clone() {
-        settings.last_session = Some(session);
+        state.last_session = Some(session);
     }
 
     let platform = gpui_platform::current_platform(false);
@@ -77,7 +89,7 @@ pub fn run() -> anyhow::Result<()> {
             cx.set_global(Theme::resolve(&noctalia::load(), &settings.themes));
             gpui_wgpu::set_backdrop_blur_style(crate::compositor_blur::detect());
             cx.set_global(font_metrics);
-            crate::ui::workspace::updates::Updater::global(&settings, cx);
+            crate::ui::workspace::updates::Updater::global(&settings, &state, cx);
             // rexia quits when its last window closes.
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
@@ -85,11 +97,18 @@ pub fn run() -> anyhow::Result<()> {
                 }
             })
             .detach();
-            let opened = open_workspace(settings, save_path, cx, |workspace, window, cx| {
-                // The first window sends desktop notifications for all of them.
-                let (notifier, clicks) = Notifier::spawn(None);
-                workspace.set_notifier(notifier, clicks, window, cx);
-            });
+            let opened = open_workspace(
+                settings,
+                save_path,
+                state,
+                save_state_path,
+                cx,
+                |workspace, window, cx| {
+                    // The first window sends desktop notifications for all of them.
+                    let (notifier, clicks) = Notifier::spawn(None);
+                    workspace.set_notifier(notifier, clicks, window, cx);
+                },
+            );
             if let Err(error) = opened {
                 eprintln!("rexia: couldn't open a window: {error:#}");
                 cx.quit();
@@ -102,6 +121,8 @@ pub fn run() -> anyhow::Result<()> {
 pub fn open_workspace(
     settings: Settings,
     save_path: Option<PathBuf>,
+    state: settings::State,
+    save_state_path: Option<PathBuf>,
     cx: &mut App,
     setup: impl FnOnce(&mut Workspace, &mut gpui::Window, &mut gpui::Context<Workspace>) + 'static,
 ) -> anyhow::Result<gpui::WindowHandle<Workspace>> {
@@ -126,7 +147,15 @@ pub fn open_workspace(
         },
         |window, cx| {
             cx.new(|cx| {
-                let mut workspace = Workspace::new(settings, save_path, true, window, cx);
+                let mut workspace = Workspace::new(
+                    settings,
+                    save_path,
+                    state,
+                    save_state_path,
+                    true,
+                    window,
+                    cx,
+                );
                 setup(&mut workspace, window, cx);
                 workspace
             })

@@ -56,7 +56,7 @@ impl Workspace {
     /// isn't loaded sit, so their tab's mute applies before they report anything.
     pub(super) fn fetch_unknown_tabs(&mut self, cx: &mut Context<Self>) {
         for (host, entry) in self.hosts.iter().enumerate() {
-            if !self.settings.muted_tabs.contains_key(&entry.config.id) {
+            if !self.state.muted_tabs.contains_key(&entry.config.id) {
                 continue;
             }
             let model = entry.handle.snapshot();
@@ -123,7 +123,7 @@ impl Workspace {
         let Some(id) = self.hosts.get(host).map(|h| h.config.id.clone()) else {
             return;
         };
-        self.update_settings(
+        self.update_state(
             move |s| {
                 let tabs = s.muted_tabs.entry(id.clone()).or_default();
                 if muted {

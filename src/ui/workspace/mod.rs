@@ -164,6 +164,8 @@ enum Drag {
 pub struct Workspace {
     pub settings: Settings,
     settings_path: Option<PathBuf>,
+    pub state: crate::settings::State,
+    state_path: Option<PathBuf>,
     pub hosts: Vec<HostEntry>,
     pub active: usize,
     panes: HashMap<String, Entity<TerminalPane>>,
@@ -351,6 +353,8 @@ impl Workspace {
     pub fn new(
         settings: Settings,
         settings_path: Option<PathBuf>,
+        state: crate::settings::State,
+        state_path: Option<PathBuf>,
         watch_theme: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -362,7 +366,7 @@ impl Workspace {
             label: settings.client_label.clone(),
             ..Default::default()
         };
-        let active = settings
+        let active = state
             .last_host
             .as_ref()
             .and_then(|id| settings.hosts.iter().position(|h| &h.id == id))
@@ -379,7 +383,7 @@ impl Workspace {
             .enumerate()
             .map(|(index, config)| {
                 let preferred = (index == active)
-                    .then(|| settings.last_session.clone())
+                    .then(|| state.last_session.clone())
                     .flatten();
                 let entry = spawn_host(
                     config.clone(),
@@ -430,6 +434,8 @@ impl Workspace {
             font: terminal_font(&settings),
             settings,
             settings_path,
+            state,
+            state_path,
             hosts,
             active,
             panes: HashMap::new(),
@@ -655,6 +661,14 @@ impl Workspace {
         }
     }
 
+    fn save_state(&self) {
+        if let Some(path) = &self.state_path
+            && let Err(error) = self.state.save(path)
+        {
+            eprintln!("rexia: couldn't save state: {error:#}");
+        }
+    }
+
     /// Bring panes in line with the active host's model after it changed.
     pub fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reconcile_hosts(window, cx);
@@ -843,11 +857,11 @@ impl Workspace {
             self.hover_asked = None;
         }
         if let Some(id) = model.selected.clone()
-            && self.settings.last_session.as_ref() != Some(&id)
+            && self.state.last_session.as_ref() != Some(&id)
         {
-            self.settings.last_session = Some(id);
-            self.settings.last_host = Some(self.host().config.id.clone());
-            self.save_settings();
+            self.state.last_session = Some(id);
+            self.state.last_host = Some(self.host().config.id.clone());
+            self.save_state();
         }
         cx.notify();
     }

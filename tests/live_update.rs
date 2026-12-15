@@ -137,10 +137,11 @@ fn appimages_update_from_signed_releases() {
     an_appimage_updates(settings, &appimage, directory.path(), &corrupt);
 }
 
-fn dismissed_updates_are_not_offered_again(mut settings: rexia::settings::Settings) {
-    settings.dismissed_update = Some("9.9.9".into());
-    let mut h = Harness::open_with(settings.clone(), 1280., 800.);
-    let updater = h.cx.update(|cx| Updater::global(&settings, cx));
+fn dismissed_updates_are_not_offered_again(settings: rexia::settings::Settings) {
+    let mut state = rexia::settings::State::default();
+    state.dismissed_update = Some("9.9.9".into());
+    let mut h = Harness::open_with_state(settings.clone(), state.clone(), 1280., 800.);
+    let updater = h.cx.update(|cx| Updater::global(&settings, &state, cx));
     h.run("client.update.check", Value::Null);
     let deadline = Instant::now() + Duration::from_secs(20);
     while state(&mut h, &updater)["latest"] != "9.9.9" {

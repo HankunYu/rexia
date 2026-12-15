@@ -139,7 +139,7 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     println!("Mute Tab menu shortcut: {}", shortcut.unwrap());
     choose(&mut h, "Mute Tab");
     assert_eq!(h.workspace(|ws| ws.tab_mutes()), [false, true]);
-    let saved = h.workspace(|ws| ws.settings.muted_tabs.clone());
+    let saved = h.workspace(|ws| ws.state.muted_tabs.clone());
     println!("saved mutes: {saved:?}");
     assert_eq!(saved.get("test"), Some(&vec![tab.clone()]));
 
@@ -200,12 +200,12 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     assert!(shown.is_empty(), "a muted tab notifies nothing: {shown:?}");
     h.screenshot("mute-tab");
 
-    // The mute comes back with the saved settings, as after a relaunch.
-    let path = dir.join("settings.toml");
-    h.workspace(|ws| ws.settings.save(&path)).unwrap();
-    let reloaded = Settings::load(&path).unwrap();
+    // The mute comes back with the saved state, as after a relaunch.
+    let path = dir.join("state.toml");
+    h.workspace(|ws| ws.state.save(&path)).unwrap();
+    let reloaded = rexia::settings::State::load(&path).unwrap();
     assert_eq!(reloaded.muted_tabs.get("test"), Some(&vec![tab.clone()]));
-    let mut again = Harness::open_with(reloaded, 1280., 800.);
+    let mut again = Harness::open_with_state(Settings::default(), reloaded, 1280., 800.);
     let mutes = again.wait_ui("the relaunched tabs", |ws| {
         let mutes = ws.tab_mutes();
         (mutes.len() == 2).then_some(mutes)
@@ -250,7 +250,7 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     h.cx.update(|cx| {
         window
             .update(cx, |ws, _, cx| {
-                ws.update_settings(
+                ws.update_state(
                     move |s| s.muted_tabs.entry("test".into()).or_default().push(muted),
                     cx,
                 )

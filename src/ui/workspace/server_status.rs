@@ -237,7 +237,7 @@ impl Workspace {
         let Ok(status) = &report.status else {
             return found;
         };
-        let applied = self.settings.applied_origins.get(&self.host().config.id);
+        let applied = self.state.applied_origins.get(&self.host().config.id);
         if report.local
             && let Some(pending) = origins_pending(
                 &self.settings.web_origins,
@@ -262,11 +262,11 @@ impl Workspace {
             return;
         };
         let host = self.host().config.id.clone();
-        let Some(applied) = self.settings.applied_origins.get(&host) else {
+        let Some(applied) = self.state.applied_origins.get(&host) else {
             return;
         };
         if applied.instance.is_none() && applied.before.as_deref() != Some(instance.as_str()) {
-            self.update_settings(
+            self.update_state(
                 move |s| {
                     if let Some(applied) = s.applied_origins.get_mut(&host) {
                         applied.instance = Some(instance);
