@@ -431,6 +431,7 @@ mod tests {
         let mut state = BlockState::default();
         for (command, icon) in [
             ("claude", "claude-code"),
+            ("agy", "antigravity"),
             ("co", "co-codes"),
             ("gojo", "gojo"),
             ("/usr/bin/btop", "btop"),
@@ -469,6 +470,7 @@ mod tests {
                 "opencode",
             ),
             ("launcher", "/usr/bin/claude", "claude-code"),
+            ("launcher", "/usr/bin/agy", "antigravity"),
             ("python", "/usr/bin/codex", "codex"),
             ("git", "/usr/bin/claude", "claude-code"),
             ("launcher", "/usr/bin/python", "python"),

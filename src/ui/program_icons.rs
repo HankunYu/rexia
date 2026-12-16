@@ -184,6 +184,8 @@ mod tests {
             "opencode"
         );
         assert_eq!(find(".claude-wrapped").unwrap().id, "claude-code");
+        assert_eq!(find(".agy-wrapped").unwrap().id, "antigravity");
+        assert_eq!(find("/usr/bin/agy").unwrap().id, "antigravity");
         assert!(find("my-opencode-wrapper").is_none());
         assert!(find("my-docker-backup").is_none());
         assert!(find("echo gojo").is_none());

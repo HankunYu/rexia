@@ -62,7 +62,8 @@
     "id": "antigravity",
     "name": "Antigravity",
     "commands": [
-      "antigravity"
+      "antigravity",
+      "agy"
     ],
     "ansi": 13,
     "background": "4285f4",
