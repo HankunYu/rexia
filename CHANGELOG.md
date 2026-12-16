@@ -11,9 +11,15 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Tabs and panes running the Google Antigravity CLI, `agy`, show the
   Antigravity icon.
+- Settings › Terminal › Advanced font › Font smoothing chooses grayscale or
+  subpixel antialiasing for Rexia's text.
 
 ### Changed
 
+- Text uses grayscale antialiasing by default, as Ghostty does, instead of
+  subpixel antialiasing. Subpixel text had colored fringes and looked blurry on
+  high-density displays and on panels without horizontal RGB stripes. Choose
+  Subpixel under Font smoothing to keep the old look.
 - `settings.toml` keeps only your preferences. What Rexia remembers on each
   computer, such as the last session shown, host order, the sidebar's filter
   and collapsed rows, recent paths, muted tabs and a dismissed update, moves

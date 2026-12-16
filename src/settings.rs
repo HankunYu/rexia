@@ -330,6 +330,18 @@ pub enum BlinkSpeed {
     Custom,
 }
 
+/// How glyph edges are antialiased. GPUI applies one mode to all of rexia's text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FontSmoothing {
+    /// Gray edges, as Ghostty draws them. Crisp at any scale and on any panel.
+    #[default]
+    Grayscale,
+    /// LCD edges that address each color subpixel. Sharper only on a low-density
+    /// display with horizontal RGB or BGR stripes; colored fringes elsewhere.
+    Subpixel,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TerminalSettings {
@@ -381,6 +393,7 @@ pub struct TerminalSettings {
     /// Join characters like -> and != into single symbols.
     pub ligatures: bool,
     pub text_styles: TextStyles,
+    pub font_smoothing: FontSmoothing,
     /// Fonts, in order, for characters the terminal font doesn't have.
     pub fallback_fonts: Vec<String>,
     /// Lift text that's too faint to read against its background.
@@ -435,6 +448,7 @@ impl Default for TerminalSettings {
             character_spacing: 0.,
             ligatures: false,
             text_styles: TextStyles::Both,
+            font_smoothing: FontSmoothing::Grayscale,
             fallback_fonts: Vec::new(),
             improve_contrast: false,
             theme_palette: false,

@@ -67,24 +67,38 @@ use crate::{
         view::{self, Rect},
     },
     settings::{
-        FadeInactive, HighlightAnimation, HostConfig, PaneHeaders, PaneStyle, Settings, SidebarEdge,
+        FadeInactive, FontSmoothing, HighlightAnimation, HostConfig, PaneHeaders, PaneStyle,
+        Settings, SidebarEdge,
     },
 };
 pub use actions::{Outcome, Target};
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, Context, DispatchPhase, Entity, FocusHandle,
     Focusable, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, SharedString,
-    Task, Window, canvas, div, prelude::*, px, relative,
+    Task, TextRenderingMode, Window, canvas, div, prelude::*, px, relative,
 };
 pub use overlay::{Confirm, ListKind, RenameTarget};
 pub use preferences::Section as SettingsSection;
 
-/// Settings that apply to the whole process: the startup command and generated titles.
-fn apply_global_settings(settings: &Settings) {
+/// Settings that apply to the whole process: the startup command, generated titles and
+/// font smoothing.
+fn apply_global_settings(settings: &Settings, cx: &mut App) {
     crate::rex::install::choose(settings.rex_location.clone());
     let command = crate::rex::host::split_command(&settings.terminal.startup_command);
     crate::rex::host::set_startup_command(Some(command));
     crate::ui::titles::set_prefer_generated(settings.terminal.prefer_generated_titles);
+    let mode = text_rendering_mode(settings.terminal.font_smoothing);
+    if cx.text_rendering_mode() != mode {
+        cx.set_text_rendering_mode(mode);
+        cx.refresh_windows();
+    }
+}
+
+fn text_rendering_mode(smoothing: FontSmoothing) -> TextRenderingMode {
+    match smoothing {
+        FontSmoothing::Grayscale => TextRenderingMode::Grayscale,
+        FontSmoothing::Subpixel => TextRenderingMode::Subpixel,
+    }
 }
 use serde_json::{Value, json};
 use std::{
@@ -363,7 +377,7 @@ impl Workspace {
     ) -> Self {
         // ssh:// hosts below connect with the chosen agent.
         crate::rex::ssh_agent::choose(settings.ssh_agent.clone());
-        apply_global_settings(&settings);
+        apply_global_settings(&settings, cx);
         let identity = Identity {
             label: settings.client_label.clone(),
             ..Default::default()

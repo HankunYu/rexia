@@ -330,6 +330,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "Render bold and italic",
     ),
     (
+        "terminal.font_smoothing",
+        "font-smoothing",
+        "Font smoothing",
+    ),
+    (
         "terminal.improve_contrast",
         "improve-contrast",
         "Improve text contrast",
@@ -596,6 +601,7 @@ pub fn choices(path: &str) -> Vec<Value> {
             "warp", "sweep", "comet", "blaze", "tapered", "rainbow", "gradient", "frozen",
         ],
         "terminal.text_styles" => &["both", "bold_only", "italic_only", "neither"],
+        "terminal.font_smoothing" => &["grayscale", "subpixel"],
         "notifications.notice_position" => &[
             "top_left",
             "top_center",

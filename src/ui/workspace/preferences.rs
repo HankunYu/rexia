@@ -8,9 +8,9 @@ use crate::{
     rex::stream::CursorShape,
     rex::{activity::ProgramState, host::HostCommand},
     settings::{
-        BlinkSpeed, FadeInactive, HighlightAnimation, HighlightColor, NoticePosition, PaddingFill,
-        PaneHeaders, PaneStyle, Settings, SidebarBehavior, SidebarEdge, SidebarTabs, StateActivity,
-        TextStyles,
+        BlinkSpeed, FadeInactive, FontSmoothing, HighlightAnimation, HighlightColor,
+        NoticePosition, PaddingFill, PaneHeaders, PaneStyle, Settings, SidebarBehavior,
+        SidebarEdge, SidebarTabs, StateActivity, TextStyles,
     },
     sound::{self, Cue},
     ui::{
@@ -684,7 +684,7 @@ impl Workspace {
         crate::rex::ssh_agent::choose(self.settings.ssh_agent.clone());
         let theme = Theme::get(cx).with_choice(&self.settings.themes);
         self.apply_theme(theme, cx);
-        super::apply_global_settings(&self.settings);
+        super::apply_global_settings(&self.settings, cx);
         self.font = super::terminal_font(&self.settings);
         if self
             .font_faces
@@ -2210,6 +2210,19 @@ impl Workspace {
             ],
             t.text_styles,
             |s, v| s.terminal.text_styles = v,
+            theme,
+            cx,
+        ));
+        rows.push(self.choice_row(
+            "font-smoothing",
+            "Font smoothing",
+            "Applies to all text in Rexia. Subpixel suits standard-resolution displays with RGB stripes.",
+            &[
+                (FontSmoothing::Grayscale, "Grayscale"),
+                (FontSmoothing::Subpixel, "Subpixel"),
+            ],
+            t.font_smoothing,
+            |s, v| s.terminal.font_smoothing = v,
             theme,
             cx,
         ));
