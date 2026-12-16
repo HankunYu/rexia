@@ -12,6 +12,14 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tabs and panes running the Google Antigravity CLI, `agy`, show the
   Antigravity icon.
 
+### Changed
+
+- `settings.toml` keeps only your preferences. What Rexia remembers on each
+  computer, such as the last session shown, host order, the sidebar's filter
+  and collapsed rows, recent paths, muted tabs and a dismissed update, moves
+  to `$XDG_DATA_HOME/rexia/state.toml`. Rexia moves it there from an older
+  `settings.toml` the first time it starts.
+
 ## [0.7.1] - 2026-12-14
 
 ### Changed
