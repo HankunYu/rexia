@@ -7,6 +7,11 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Tabs and panes running the Google Antigravity CLI, `agy`, show the
+  Antigravity icon.
+
 ## [0.7.1] - 2026-12-14
 
 ### Changed
