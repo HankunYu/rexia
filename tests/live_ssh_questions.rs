@@ -229,7 +229,7 @@ fn ssh_questions_are_answered_declined_and_retried() {
                 .iter()
                 .map(|h| h.config.label.clone())
                 .collect::<Vec<_>>(),
-            ws.settings.host_order.clone(),
+            ws.state.host_order.clone(),
             ws.host().config.label.clone(),
         )
     });

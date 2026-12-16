@@ -33,18 +33,18 @@ impl Workspace {
             && self.settings.interface.sidebar_tabs == crate::settings::SidebarTabs::Above
     }
 
-    fn sidebar_settings_changed(&self, cx: &mut Context<Self>) {
-        self.save_settings();
+    fn sidebar_state_changed(&self, cx: &mut Context<Self>) {
+        self.save_state();
         cx.notify();
     }
 
     pub(super) fn show_sidebar_host(&self, id: &str, connection: &Connection) -> bool {
-        let sidebar = &self.settings.sidebar;
+        let sidebar = &self.state.sidebar;
         sidebar.host_selected(id) && (!sidebar.online_only || *connection == Connection::Connected)
     }
 
     fn toggle_sidebar_host(&mut self, id: &str, cx: &mut Context<Self>) {
-        let hosts = self.settings.sidebar.selected_hosts.get_or_insert_with(|| {
+        let hosts = self.state.sidebar.selected_hosts.get_or_insert_with(|| {
             self.hosts
                 .iter()
                 .map(|host| host.config.id.clone())
@@ -53,15 +53,15 @@ impl Workspace {
         if !hosts.remove(id) {
             hosts.insert(id.to_owned());
         }
-        self.sidebar_settings_changed(cx);
+        self.sidebar_state_changed(cx);
     }
 
     pub(super) fn toggle_host_collapsed(&mut self, id: &str, cx: &mut Context<Self>) {
-        let collapsed = &mut self.settings.sidebar.collapsed_hosts;
+        let collapsed = &mut self.state.sidebar.collapsed_hosts;
         if !collapsed.remove(id) {
             collapsed.insert(id.to_owned());
         }
-        self.sidebar_settings_changed(cx);
+        self.sidebar_state_changed(cx);
     }
 
     pub(super) fn set_session_expanded(
@@ -72,7 +72,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let entry = &self.hosts[host];
-        let sidebar = &mut self.settings.sidebar;
+        let sidebar = &mut self.state.sidebar;
         let host = &entry.config.id;
         let changed = sidebar.session_collapsed(host, &session) == expanded;
         if changed {
@@ -85,7 +85,7 @@ impl Workspace {
             }
         }
         if changed {
-            self.sidebar_settings_changed(cx);
+            self.sidebar_state_changed(cx);
         } else {
             cx.notify();
         }
@@ -103,7 +103,7 @@ impl Workspace {
                 continue;
             }
             if !self.show_sidebar_host(id, &model.connection)
-                || self.settings.sidebar.collapsed_hosts.contains(id)
+                || self.state.sidebar.collapsed_hosts.contains(id)
             {
                 continue;
             }
@@ -114,7 +114,7 @@ impl Workspace {
                 .iter()
                 .map(|s| s.session_id.clone())
                 .filter(|s| {
-                    (every || !self.settings.sidebar.session_collapsed(id, s))
+                    (every || !self.state.sidebar.session_collapsed(id, s))
                         && !model.views.contains_key(s)
                 })
                 .collect();
@@ -147,7 +147,7 @@ impl Workspace {
                 if index == self.active && Some(item.session_id.as_str()) == session {
                     continue;
                 }
-                let sidebar = &mut self.settings.sidebar;
+                let sidebar = &mut self.state.sidebar;
                 if !sidebar.session_collapsed(&host.config.id, &item.session_id) {
                     sidebar.set_session_collapsed(&host.config.id, &item.session_id, true);
                     changed = true;
@@ -155,12 +155,12 @@ impl Workspace {
             }
         }
         if changed {
-            self.sidebar_settings_changed(cx);
+            self.sidebar_state_changed(cx);
         }
     }
 
     pub(super) fn render_sessions_header(&self, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let sidebar = &self.settings.sidebar;
+        let sidebar = &self.state.sidebar;
         let label = if sidebar.online_only {
             "Online Hosts".to_owned()
         } else if let Some(selected) = &sidebar.selected_hosts {
@@ -247,7 +247,7 @@ impl Workspace {
     /// The host filter, as a menu under its button: All Hosts and Online Hosts, then each
     /// host with a checkbox. Clicking a host's name shows only that host.
     fn render_host_filter(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let sidebar = &self.settings.sidebar;
+        let sidebar = &self.state.sidebar;
         let all_shown = !sidebar.online_only
             && self
                 .hosts
@@ -269,10 +269,10 @@ impl Workspace {
             .child(check(all_shown))
             .child(self.track_bounds("host-filter:all".into(), cx))
             .on_click(cx.listener(|ws, _, _, cx| {
-                let sidebar = &mut ws.settings.sidebar;
+                let sidebar = &mut ws.state.sidebar;
                 sidebar.selected_hosts = None;
                 sidebar.online_only = false;
-                ws.sidebar_settings_changed(cx);
+                ws.sidebar_state_changed(cx);
             }));
         let online = menu_row("online-hosts", theme)
             .role(Role::MenuItemCheckBox)
@@ -283,8 +283,8 @@ impl Workspace {
             .child(check(sidebar.online_only))
             .child(self.track_bounds("host-filter:online".into(), cx))
             .on_click(cx.listener(|ws, _, _, cx| {
-                ws.settings.sidebar.online_only = !ws.settings.sidebar.online_only;
-                ws.sidebar_settings_changed(cx);
+                ws.state.sidebar.online_only = !ws.state.sidebar.online_only;
+                ws.sidebar_state_changed(cx);
             }));
         let mut menu = div()
             .id("host-filter-menu")
@@ -358,8 +358,8 @@ impl Workspace {
                 .on_click(cx.listener({
                     let id = id.clone();
                     move |ws, _, _, cx| {
-                        ws.settings.sidebar.selected_hosts = Some([id.clone()].into());
-                        ws.sidebar_settings_changed(cx);
+                        ws.state.sidebar.selected_hosts = Some([id.clone()].into());
+                        ws.sidebar_state_changed(cx);
                     }
                 }));
             let checked = div()

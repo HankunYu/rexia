@@ -46,7 +46,8 @@ fn background_attention_notifies_badges_and_clicks_through() {
     let directory = tempfile::tempdir().unwrap();
     let settings_path = directory.path().join("settings.toml");
     let mut h = Harness::open_with_path(
-        common::test_settings(&address, &session),
+        common::test_settings(&address),
+        common::test_state(&session),
         Some(settings_path.clone()),
         1280.,
         800.,

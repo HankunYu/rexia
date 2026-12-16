@@ -164,6 +164,8 @@ enum Drag {
 pub struct Workspace {
     pub settings: Settings,
     settings_path: Option<PathBuf>,
+    pub state: crate::settings::State,
+    state_path: Option<PathBuf>,
     pub hosts: Vec<HostEntry>,
     pub active: usize,
     panes: HashMap<String, Entity<TerminalPane>>,
@@ -301,6 +303,8 @@ pub struct Workspace {
     window_handle: Option<gpui::AnyWindowHandle>,
     /// Preferences changed since other windows last heard.
     settings_changed: std::cell::Cell<bool>,
+    /// Local state changed since other windows last heard.
+    state_changed: std::cell::Cell<bool>,
     tracker: crate::ui::activity::Tracker,
     notifier: Option<crate::notify::Notifier>,
     _tasks: Vec<Task<()>>,
@@ -351,6 +355,8 @@ impl Workspace {
     pub fn new(
         settings: Settings,
         settings_path: Option<PathBuf>,
+        state: crate::settings::State,
+        state_path: Option<PathBuf>,
         watch_theme: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -362,7 +368,7 @@ impl Workspace {
             label: settings.client_label.clone(),
             ..Default::default()
         };
-        let active = settings
+        let active = state
             .last_host
             .as_ref()
             .and_then(|id| settings.hosts.iter().position(|h| &h.id == id))
@@ -379,7 +385,7 @@ impl Workspace {
             .enumerate()
             .map(|(index, config)| {
                 let preferred = (index == active)
-                    .then(|| settings.last_session.clone())
+                    .then(|| state.last_session.clone())
                     .flatten();
                 let entry = spawn_host(
                     config.clone(),
@@ -430,6 +436,8 @@ impl Workspace {
             font: terminal_font(&settings),
             settings,
             settings_path,
+            state,
+            state_path,
             hosts,
             active,
             panes: HashMap::new(),
@@ -519,6 +527,7 @@ impl Workspace {
             link_opener: std::rc::Rc::new(|link: &str, cx: &mut gpui::App| cx.open_url(link)),
             window_handle: Some(window.window_handle()),
             settings_changed: std::cell::Cell::new(false),
+            state_changed: std::cell::Cell::new(false),
             tracker: Default::default(),
             notifier: None,
             _tasks: tasks,
@@ -652,6 +661,15 @@ impl Workspace {
             && let Err(error) = self.settings.save(path)
         {
             eprintln!("rexia: couldn't save settings: {error:#}");
+        }
+    }
+
+    fn save_state(&self) {
+        self.state_changed.set(true);
+        if let Some(path) = &self.state_path
+            && let Err(error) = self.state.save(path)
+        {
+            eprintln!("rexia: couldn't save state: {error:#}");
         }
     }
 
@@ -843,11 +861,11 @@ impl Workspace {
             self.hover_asked = None;
         }
         if let Some(id) = model.selected.clone()
-            && self.settings.last_session.as_ref() != Some(&id)
+            && self.state.last_session.as_ref() != Some(&id)
         {
-            self.settings.last_session = Some(id);
-            self.settings.last_host = Some(self.host().config.id.clone());
-            self.save_settings();
+            self.state.last_session = Some(id);
+            self.state.last_host = Some(self.host().config.id.clone());
+            self.save_state();
         }
         cx.notify();
     }
@@ -2566,6 +2584,9 @@ impl Render for Workspace {
         });
         if self.settings_changed.take() {
             self.share_settings(cx);
+        }
+        if self.state_changed.take() {
+            self.share_state(cx);
         }
         // Tabs and headers record where they're drawn again this frame; until then, reads
         // see the last frame's.

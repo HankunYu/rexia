@@ -1,5 +1,5 @@
 //! Muted tabs: a muted tab sends no desktop notifications or sounds and adds nothing to the
-//! launcher badge, but keeps its status dot. Mutes are kept in settings by host, so they
+//! launcher badge, but keeps its status dot. Mutes are kept in local state by host, so they
 //! last across launches.
 use super::Workspace;
 use crate::rex::host::HostModel;
@@ -10,7 +10,7 @@ impl Workspace {
     /// Whether the tab `window_id` on host `host` is muted.
     pub fn tab_muted(&self, host: usize, window_id: &str) -> bool {
         self.hosts.get(host).is_some_and(|entry| {
-            self.settings
+            self.state
                 .muted_tabs
                 .get(&entry.config.id)
                 .is_some_and(|tabs| tabs.iter().any(|t| t == window_id))
@@ -56,7 +56,7 @@ impl Workspace {
     /// isn't loaded sit, so their tab's mute applies before they report anything.
     pub(super) fn fetch_unknown_tabs(&mut self, cx: &mut Context<Self>) {
         for (host, entry) in self.hosts.iter().enumerate() {
-            if !self.settings.muted_tabs.contains_key(&entry.config.id) {
+            if !self.state.muted_tabs.contains_key(&entry.config.id) {
                 continue;
             }
             let model = entry.handle.snapshot();
@@ -123,7 +123,7 @@ impl Workspace {
         let Some(id) = self.hosts.get(host).map(|h| h.config.id.clone()) else {
             return;
         };
-        self.update_settings(
+        self.update_state(
             move |s| {
                 let tabs = s.muted_tabs.entry(id.clone()).or_default();
                 if muted {

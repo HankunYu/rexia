@@ -29,7 +29,7 @@ fn sidebar_host_gif_only_animates_for_the_selected_host_in_the_focused_window() 
     }
     drop(gif);
 
-    let mut settings = common::test_settings(&address, &sessions.ids[0]);
+    let mut settings = common::test_settings(&address);
     settings.hosts.push(HostConfig {
         id: "other".into(),
         label: "Other".into(),
@@ -38,7 +38,8 @@ fn sidebar_host_gif_only_animates_for_the_selected_host_in_the_focused_window() 
     for id in ["test", "other"] {
         settings.host_icons.insert(id.into(), path.clone());
     }
-    let mut harness = Harness::open_with(settings, 1000., 700.);
+    let mut harness =
+        Harness::open_with(settings, common::test_state(&sessions.ids[0]), 1000., 700.);
     harness.wait("terminal prompt", |model| {
         (!focused_text(model).is_empty()).then_some(())
     });

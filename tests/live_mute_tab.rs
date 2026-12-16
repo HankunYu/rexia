@@ -1,7 +1,7 @@
 //! Mute Tab, against a real Rex server named by REXIA_TEST_SERVER and a private session bus:
 //! right-clicking a tab offers Mute Tab; a muted tab's program sends no desktop notification
 //! (neither its status nor its own OSC 9) and adds nothing to the launcher badge, but keeps
-//! its status mark; the mute is saved and comes back with the settings; Unmute Tab brings
+//! its status mark; the mute is saved and comes back with the local state; Unmute Tab brings
 //! notifications back.
 mod common;
 
@@ -12,7 +12,7 @@ use rexia::{
         host::{HostCommand, HostHandle},
         view::View,
     },
-    settings::Settings,
+    settings::State,
 };
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -87,12 +87,12 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-mute");
     let session = sessions.ids[0].clone();
-    let mut settings = common::test_settings(&address, &session);
+    let mut settings = common::test_settings(&address);
     settings.remote_control = true;
     settings
         .shortcuts
         .insert("client.tab.mute".into(), vec!["ctrl+alt+m".into()]);
-    let mut h = Harness::open_with(settings, 1280., 800.);
+    let mut h = Harness::open_with(settings, common::test_state(&session), 1280., 800.);
     h.attach_desktop(&desktop.address);
     h.activate();
     h.wait("a prompt", |m| {
@@ -139,7 +139,7 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     println!("Mute Tab menu shortcut: {}", shortcut.unwrap());
     choose(&mut h, "Mute Tab");
     assert_eq!(h.workspace(|ws| ws.tab_mutes()), [false, true]);
-    let saved = h.workspace(|ws| ws.settings.muted_tabs.clone());
+    let saved = h.workspace(|ws| ws.state.muted_tabs.clone());
     println!("saved mutes: {saved:?}");
     assert_eq!(saved.get("test"), Some(&vec![tab.clone()]));
 
@@ -200,12 +200,13 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     assert!(shown.is_empty(), "a muted tab notifies nothing: {shown:?}");
     h.screenshot("mute-tab");
 
-    // The mute comes back with the saved settings, as after a relaunch.
-    let path = dir.join("settings.toml");
-    h.workspace(|ws| ws.settings.save(&path)).unwrap();
-    let reloaded = Settings::load(&path).unwrap();
+    // The mute comes back with the saved state, as after a relaunch.
+    let path = dir.join("state.toml");
+    h.workspace(|ws| ws.state.save(&path)).unwrap();
+    let reloaded = State::load(&path).unwrap();
     assert_eq!(reloaded.muted_tabs.get("test"), Some(&vec![tab.clone()]));
-    let mut again = Harness::open_with(reloaded, 1280., 800.);
+    let settings = h.workspace(|ws| ws.settings.clone());
+    let mut again = Harness::open_with(settings, reloaded, 1280., 800.);
     let mutes = again.wait_ui("the relaunched tabs", |ws| {
         let mutes = ws.tab_mutes();
         (mutes.len() == 2).then_some(mutes)
@@ -250,7 +251,7 @@ fn muted_tabs_stay_quiet_and_keep_their_mark() {
     h.cx.update(|cx| {
         window
             .update(cx, |ws, _, cx| {
-                ws.update_settings(
+                ws.update_state(
                     move |s| s.muted_tabs.entry("test".into()).or_default().push(muted),
                     cx,
                 )

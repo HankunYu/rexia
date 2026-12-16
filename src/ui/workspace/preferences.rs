@@ -660,10 +660,23 @@ impl Workspace {
     pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         change(&mut self.settings);
         if let Some(updater) = self.updater(cx) {
-            updater.update(cx, |updater, cx| updater.configure(&self.settings, cx));
+            updater.update(cx, |updater, cx| {
+                updater.configure(&self.settings, &self.state, cx)
+            });
         }
         self.apply_settings(cx);
         self.save_settings();
+        cx.notify();
+    }
+
+    /// Change local state and save it, without touching preferences.
+    pub fn update_state(
+        &mut self,
+        change: impl FnOnce(&mut crate::settings::State),
+        cx: &mut Context<Self>,
+    ) {
+        change(&mut self.state);
+        self.save_state();
         cx.notify();
     }
 

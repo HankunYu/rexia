@@ -2,7 +2,10 @@
 //! Window. Each window is its own Rex client. The server keeps one active tab per session,
 //! so windows that split a session's tabs between them each pin the tab they show.
 use super::Workspace;
-use crate::{rex::host::HostCommand, settings::Settings};
+use crate::{
+    rex::host::HostCommand,
+    settings::{Settings, State},
+};
 use gpui::{AnyWindowHandle, Context, Window};
 use serde_json::json;
 
@@ -53,39 +56,47 @@ impl Workspace {
         Some(view.windows[next].id().to_owned())
     }
 
-    /// Settings for another window: the same hosts and preferences, showing `session` on
-    /// this window's host.
-    fn settings_for_window(&self, session: Option<String>) -> Settings {
-        let mut settings = self.settings.clone();
-        settings.last_host = Some(self.host().config.id.clone());
-        settings.last_session = session;
-        settings
+    /// State for another window: showing `session` on this window's host.
+    fn state_for_window(&self, session: Option<String>) -> State {
+        let mut state = self.state.clone();
+        state.last_host = Some(self.host().config.id.clone());
+        state.last_session = session;
+        state
     }
 
     /// `client.window.new`: another window, with a new session on this window's host.
     pub fn open_new_window(&mut self, cx: &mut Context<Self>) {
         let previous = self.session_id();
-        let settings = self.settings_for_window(previous.clone());
+        let settings = self.settings.clone();
+        let state = self.state_for_window(previous.clone());
         let path = self.settings_path.clone();
+        let state_path = self.state_path.clone();
         cx.defer(move |cx| {
-            let opened = crate::app::open_workspace(settings, path, cx, move |ws, _, cx| {
-                let (reply, created) = tokio::sync::oneshot::channel();
-                ws.host().handle.send(HostCommand::CreateSession {
-                    label: None,
-                    reply: Some(reply),
-                });
-                cx.spawn(async move |this, cx| {
-                    if let Ok(Ok(created)) = created.await
-                        && let Some(id) = created["session_id"].as_str()
-                    {
-                        let _ = this.update(cx, |ws, cx| {
-                            ws.new_window_session = Some((id.to_owned(), previous));
-                            cx.notify();
-                        });
-                    }
-                })
-                .detach();
-            });
+            let opened = crate::app::open_workspace(
+                settings,
+                path,
+                state,
+                state_path,
+                cx,
+                move |ws, _, cx| {
+                    let (reply, created) = tokio::sync::oneshot::channel();
+                    ws.host().handle.send(HostCommand::CreateSession {
+                        label: None,
+                        reply: Some(reply),
+                    });
+                    cx.spawn(async move |this, cx| {
+                        if let Ok(Ok(created)) = created.await
+                            && let Some(id) = created["session_id"].as_str()
+                        {
+                            let _ = this.update(cx, |ws, cx| {
+                                ws.new_window_session = Some((id.to_owned(), previous));
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .detach();
+                },
+            );
             if let Err(error) = opened {
                 eprintln!("rexia: couldn't open a window: {error:#}");
             }
@@ -152,15 +163,24 @@ impl Workspace {
             session: session.clone(),
             window: Some(stay),
         });
-        let settings = self.settings_for_window(Some(session.clone()));
+        let settings = self.settings.clone();
+        let state = self.state_for_window(Some(session.clone()));
         let path = self.settings_path.clone();
+        let state_path = self.state_path.clone();
         cx.defer(move |cx| {
-            let opened = crate::app::open_workspace(settings, path, cx, move |ws, _, _| {
-                ws.hosts[ws.active].handle.send(HostCommand::Pin {
-                    session,
-                    window: Some(tab),
-                });
-            });
+            let opened = crate::app::open_workspace(
+                settings,
+                path,
+                state,
+                state_path,
+                cx,
+                move |ws, _, _| {
+                    ws.hosts[ws.active].handle.send(HostCommand::Pin {
+                        session,
+                        window: Some(tab),
+                    });
+                },
+            );
             if let Err(error) = opened {
                 eprintln!("rexia: couldn't open a window: {error:#}");
             }
@@ -188,12 +208,39 @@ impl Workspace {
     /// Take another window's preferences; which host and session it shows stay its own.
     fn adopt_settings(&mut self, other: &Settings, cx: &mut Context<Self>) {
         self.settings.interface = other.interface.clone();
-        self.settings.sidebar = other.sidebar.clone();
         self.settings.terminal = other.terminal.clone();
         self.settings.notifications = other.notifications.clone();
         self.settings.host_icons = other.host_icons.clone();
         self.settings.client_label = other.client_label.clone();
         self.apply_settings(cx);
+        cx.notify();
+    }
+
+    /// Share a local state change with rexia's other windows, so whichever saves next
+    /// doesn't write over it.
+    pub(super) fn share_state(&self, cx: &mut Context<Self>) {
+        let shared = self.state.clone();
+        let me = self.window_handle;
+        cx.defer(move |cx| {
+            for handle in cx.windows() {
+                if Some(handle) == me {
+                    continue;
+                }
+                if let Some(other) = handle.downcast::<Workspace>() {
+                    let _ = other.update(cx, |ws, _, cx| ws.adopt_state(&shared, cx));
+                }
+            }
+        });
+    }
+
+    /// Take another window's local state; which host and session it shows stay its own.
+    fn adopt_state(&mut self, other: &State, cx: &mut Context<Self>) {
+        self.state = State {
+            last_host: self.state.last_host.take(),
+            last_session: self.state.last_session.take(),
+            ..other.clone()
+        };
+        self.order_hosts();
         cx.notify();
     }
 

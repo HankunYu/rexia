@@ -38,9 +38,9 @@ fn faded_half_blocks_stay_apart() {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-even-fade");
     let session = sessions.ids[0].clone();
-    let mut settings = common::test_settings(&address, &session);
+    let mut settings = common::test_settings(&address);
     settings.interface.fade_inactive = FadeInactive::Content;
-    let mut h = Harness::open_with(settings, 1000., 700.);
+    let mut h = Harness::open_with(settings, common::test_state(&session), 1000., 700.);
     h.wait("a prompt", |m| {
         (!focused_text(m).trim().is_empty()).then_some(())
     });

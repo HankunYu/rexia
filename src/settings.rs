@@ -1,4 +1,7 @@
-//! rexia's preferences, saved as TOML in `$XDG_CONFIG_HOME/rexia/settings.toml`.
+//! Rexia's preferences and local state.
+//!
+//! Preferences are saved as TOML in `$XDG_CONFIG_HOME/rexia/settings.toml`.
+//! Local, system-specific state is saved in `$XDG_DATA_HOME/rexia/state.toml`.
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -792,12 +795,11 @@ impl NotificationSettings {
     }
 }
 
+/// User configuration, saved as TOML in `$XDG_CONFIG_HOME/rexia/settings.toml`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub hosts: Vec<HostConfig>,
-    /// The order hosts are listed in, by ID, once someone moves one.
-    pub host_order: Vec<String>,
     /// Local image paths keyed by stable host ID; never sent to the Rex server.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub host_icons: std::collections::BTreeMap<String, PathBuf>,
@@ -807,28 +809,36 @@ pub struct Settings {
     /// actions (`client.perform`). Off unless the user turns it on.
     pub remote_control: bool,
     pub interface: InterfaceSettings,
-    pub sidebar: SidebarSettings,
     pub terminal: TerminalSettings,
     /// Themes the interface and terminal follow instead of Noctalia.
     pub themes: crate::themes::ThemeChoice,
     pub notifications: NotificationSettings,
-    /// The host and session shown last, restored at launch.
-    pub last_host: Option<String>,
-    pub last_session: Option<String>,
     /// Keys the user gave rexia's actions with Change Shortcut, replacing their defaults.
     /// An empty list leaves the action without a key.
     pub shortcuts: std::collections::BTreeMap<String, Vec<String>>,
     /// The SSH agent socket ssh asks for keys for ssh:// hosts; none leaves it to ssh.
     pub ssh_agent: Option<std::path::PathBuf>,
-    /// Paths chosen in the path browser, newest first, by host ID: every session on a
-    /// host shares them. Directories end in `/`.
-    pub recent_paths: std::collections::BTreeMap<String, Vec<String>>,
     /// Browser origins allowed to open Rex WebSocket streams, passed to the server when
     /// rexia starts it.
     pub web_origins: Vec<String>,
     /// The rex rexia runs for Restart Server and `rex skill`: an executable, or a source
     /// checkout holding one; none runs the rex on PATH.
     pub rex_location: Option<std::path::PathBuf>,
+}
+
+/// Local UI state, saved as TOML in `$XDG_DATA_HOME/rexia/state.toml`.
+/// This changes from system to system and is kept out of `settings.toml`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// The order hosts are listed in, by ID, once someone moves one.
+    pub host_order: Vec<String>,
+    /// The host and session shown last, restored at launch.
+    pub last_host: Option<String>,
+    pub last_session: Option<String>,
+    /// Paths chosen in the path browser, newest first, by host ID: every session on a
+    /// host shares them. Directories end in `/`.
+    pub recent_paths: std::collections::BTreeMap<String, Vec<String>>,
     /// The origins rexia last started each host's server with (by host ID), and which
     /// server process that was, so changes since show as pending.
     pub applied_origins: std::collections::BTreeMap<String, AppliedOrigins>,
@@ -837,6 +847,7 @@ pub struct Settings {
     pub muted_tabs: std::collections::BTreeMap<String, Vec<String>>,
     /// The newest update the user dismissed; rexia doesn't offer it again, only a newer one.
     pub dismissed_update: Option<String>,
+    pub sidebar: SidebarSettings,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -894,37 +905,45 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             hosts: vec![HostConfig::local()],
-            host_order: Vec::new(),
             host_icons: Default::default(),
             client_label: None,
             remote_control: false,
             interface: InterfaceSettings::default(),
-            sidebar: SidebarSettings::default(),
             terminal: TerminalSettings::default(),
             themes: Default::default(),
             notifications: NotificationSettings::default(),
-            last_host: None,
-            last_session: None,
             shortcuts: Default::default(),
             ssh_agent: None,
-            recent_paths: Default::default(),
             web_origins: Vec::new(),
             rex_location: None,
-            applied_origins: Default::default(),
-            muted_tabs: Default::default(),
-            dismissed_update: None,
         }
     }
 }
 
 pub fn default_path() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
+    config_home().join("rexia/settings.toml")
+}
+
+pub fn default_state_path() -> PathBuf {
+    data_home().join("rexia/state.toml")
+}
+
+fn config_home() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
-        });
-    config.join("rexia/settings.toml")
+        })
+}
+
+fn data_home() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
+        })
 }
 
 impl Settings {
@@ -944,14 +963,49 @@ impl Settings {
 
     /// Write atomically, so a crash never leaves a half-written file.
     pub fn save(&self, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let temporary = path.with_extension("toml.tmp");
-        std::fs::write(&temporary, toml::to_string_pretty(self)?)?;
-        std::fs::rename(&temporary, path)?;
-        Ok(())
+        write_toml(path, self)
     }
+}
+
+impl State {
+    /// Read local state; a missing file gives the defaults.
+    pub fn load(path: &Path) -> Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => {
+                toml::from_str(&text).with_context(|| format!("couldn't read {}", path.display()))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Read local state from `path`. Before it exists, take what an older `settings.toml`
+    /// at `settings_path` kept and save it at once, before saving settings drops it there.
+    pub fn load_or_migrate(path: &Path, settings_path: &Path) -> Result<Self> {
+        if path.exists() {
+            return Self::load(path);
+        }
+        let legacy = Self::load(settings_path).unwrap_or_default();
+        if legacy != Self::default() {
+            legacy.save(path)?;
+        }
+        Ok(legacy)
+    }
+
+    /// Write atomically, so a crash never leaves a half-written file.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        write_toml(path, self)
+    }
+}
+
+fn write_toml<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension("toml.tmp");
+    std::fs::write(&temporary, toml::to_string_pretty(value)?)?;
+    std::fs::rename(&temporary, path)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1049,18 +1103,67 @@ mod tests {
             "[notifications]\neach_process = false\n[interface]\nactivity_by_priority = false\n",
         )
         .unwrap();
-        let mut settings = Settings::load(&path).unwrap();
-        assert!(settings.sidebar.host_selected("new-host"));
-
-        settings.sidebar.selected_hosts = Some(BTreeSet::new());
-        settings.sidebar.set_session_collapsed("local", "s", true);
+        let settings = Settings::load(&path).unwrap();
+        assert_eq!(settings, Settings::default());
         settings.save(&path).unwrap();
-        let saved = Settings::load(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("each_process"));
+        assert!(!saved.contains("activity_by_priority"));
+
+        let mut state = State::default();
+        assert!(state.sidebar.host_selected("new-host"));
+        state.sidebar.selected_hosts = Some(BTreeSet::new());
+        state.sidebar.set_session_collapsed("local", "s", true);
+        let state_path = dir.path().join("state.toml");
+        state.save(&state_path).unwrap();
+        let saved = State::load(&state_path).unwrap();
         assert!(!saved.sidebar.host_selected("new-host"));
         assert!(saved.sidebar.session_collapsed("local", "s"));
         assert!(!saved.sidebar.session_collapsed("remote", "s"));
-        let saved = std::fs::read_to_string(path).unwrap();
-        assert!(!saved.contains("each_process"));
-        assert!(!saved.contains("activity_by_priority"));
+    }
+
+    #[test]
+    fn local_state_moves_out_of_older_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.toml");
+        let state_path = dir.path().join("data/state.toml");
+        std::fs::write(
+            &settings_path,
+            "last_session = \"s\"\nhost_order = [\"b\", \"a\"]\n\
+             [terminal]\nfont_size = 15.0\n\
+             [sidebar]\nonline_only = true\n\
+             [muted_tabs]\nlocal = [\"w\"]\n",
+        )
+        .unwrap();
+
+        let state = State::load_or_migrate(&state_path, &settings_path).unwrap();
+        assert_eq!(state.last_session.as_deref(), Some("s"));
+        assert_eq!(state.host_order, ["b", "a"]);
+        assert!(state.sidebar.online_only);
+        assert_eq!(state.muted_tabs["local"], ["w"]);
+        // Saved right away, so rewriting settings.toml can't lose it.
+        assert_eq!(State::load(&state_path).unwrap(), state);
+
+        let settings = Settings::load(&settings_path).unwrap();
+        assert_eq!(settings.terminal.font_size, Some(15.0));
+        settings.save(&settings_path).unwrap();
+        let rewritten = std::fs::read_to_string(&settings_path).unwrap();
+        assert!(!rewritten.contains("last_session"));
+        assert!(!rewritten.contains("muted_tabs"));
+        assert_eq!(
+            State::load_or_migrate(&state_path, &settings_path).unwrap(),
+            state
+        );
+    }
+
+    #[test]
+    fn no_state_file_without_older_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.toml");
+        let state_path = dir.path().join("state.toml");
+        std::fs::write(&settings_path, "[terminal]\nfont_size = 15.0\n").unwrap();
+        let state = State::load_or_migrate(&state_path, &settings_path).unwrap();
+        assert_eq!(state, State::default());
+        assert!(!state_path.exists());
     }
 }

@@ -59,7 +59,11 @@ impl Global for UpdaterGlobal {}
 
 impl Updater {
     /// The app's Updater, made once with the settings rexia started with.
-    pub fn global(settings: &Settings, cx: &mut App) -> Entity<Self> {
+    pub fn global(
+        settings: &Settings,
+        state: &crate::settings::State,
+        cx: &mut App,
+    ) -> Entity<Self> {
         if let Some(existing) = cx.try_global::<UpdaterGlobal>() {
             return existing.0.clone();
         }
@@ -67,7 +71,7 @@ impl Updater {
             let mut updater = Self {
                 kind: Kind::detect(),
                 enabled: settings.notifications.update_checks,
-                dismissed: settings.dismissed_update.clone(),
+                dismissed: state.dismissed_update.clone(),
                 release: None,
                 latest: None,
                 stage: Stage::Idle,
@@ -89,8 +93,13 @@ impl Updater {
     }
 
     /// Follow a change to the settings: checks turned off or on.
-    pub fn configure(&mut self, settings: &Settings, cx: &mut Context<Self>) {
-        self.dismissed = settings.dismissed_update.clone();
+    pub fn configure(
+        &mut self,
+        settings: &Settings,
+        state: &crate::settings::State,
+        cx: &mut Context<Self>,
+    ) {
+        self.dismissed = state.dismissed_update.clone();
         if self.enabled != settings.notifications.update_checks {
             self.enabled = settings.notifications.update_checks;
             if !self.enabled && matches!(self.stage, Stage::Available) {
@@ -451,7 +460,7 @@ impl Workspace {
             return;
         };
         if let Some(version) = updater.update(cx, |updater, cx| updater.dismiss(cx)) {
-            self.update_settings(|s| s.dismissed_update = Some(version), cx);
+            self.update_state(|s| s.dismissed_update = Some(version), cx);
         }
     }
 

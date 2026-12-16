@@ -991,7 +991,7 @@ impl Workspace {
     /// files too for Insert Path.
     fn recent_path_items(&self, files: bool) -> Vec<Item> {
         let host = &self.host().config.id;
-        self.settings
+        self.state
             .recent_paths
             .get(host)
             .into_iter()
@@ -1023,7 +1023,7 @@ impl Workspace {
         } else {
             path.to_owned()
         };
-        self.update_settings(
+        self.update_state(
             move |s| {
                 let recent = s.recent_paths.entry(host).or_default();
                 recent.retain(|p| *p != entry);

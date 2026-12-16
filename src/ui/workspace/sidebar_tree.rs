@@ -123,7 +123,7 @@ impl Workspace {
                 continue;
             }
             any_host = true;
-            let collapsed = self.settings.sidebar.collapsed_hosts.contains(host_id);
+            let collapsed = self.state.sidebar.collapsed_hosts.contains(host_id);
             let active_host = index == self.active;
             let host_surface = theme.sidebar;
             let status = match &model.connection {
@@ -241,7 +241,7 @@ impl Workspace {
             for session in sessions {
                 let selected = active_host && model.selected.as_ref() == Some(&session.session_id);
                 let id = session.session_id.clone();
-                let expanded = !self.settings.sidebar.session_collapsed(host_id, &id);
+                let expanded = !self.state.sidebar.session_collapsed(host_id, &id);
                 // An expanded session's tabs carry its marks, as in Rex; with the tabs above
                 // the panes, the session carries them.
                 let activity = (!expanded || tabs_above)
