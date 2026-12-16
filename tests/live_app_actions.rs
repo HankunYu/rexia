@@ -30,9 +30,9 @@ fn visibility_key_forward_shortcuts_and_restart() {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-app-actions");
     let session = sessions.ids[0].clone();
-    let mut settings = common::test_settings(&address, &session);
+    let mut settings = common::test_settings(&address);
     settings.remote_control = true;
-    let mut h = Harness::open_with(settings, 1100., 700.);
+    let mut h = Harness::open_with(settings, common::test_state(&session), 1100., 700.);
     h.wait("a prompt", |m| {
         (!focused_text(m).trim().is_empty()).then_some(())
     });

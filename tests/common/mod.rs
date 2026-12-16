@@ -13,7 +13,7 @@ use rexia::{
         endpoint::Endpoint,
         host::{Connection, HostCommand, HostHandle, HostModel},
     },
-    settings::{HostConfig, Settings},
+    settings::{HostConfig, Settings, State},
     ui::{icons::Assets, theme::Theme, workspace::Workspace},
 };
 use serde_json::{Value, json};
@@ -128,7 +128,7 @@ pub fn shot_dir() -> PathBuf {
 }
 
 /// Settings with one host, `test`, at `address`.
-pub fn test_settings(address: &str, _session: &str) -> Settings {
+pub fn test_settings(address: &str) -> Settings {
     Settings {
         hosts: vec![HostConfig {
             id: "test".into(),
@@ -139,9 +139,9 @@ pub fn test_settings(address: &str, _session: &str) -> Settings {
     }
 }
 
-/// Local state that restores `session` on host `test`.
-pub fn test_state(session: &str) -> rexia::settings::State {
-    rexia::settings::State {
+/// Local state that shows `session` on host `test`.
+pub fn test_state(session: &str) -> State {
+    State {
         last_host: Some("test".into()),
         last_session: Some(session.into()),
         ..Default::default()
@@ -157,31 +157,20 @@ pub struct Harness {
 impl Harness {
     /// A workspace window attached to `address`, showing `session`.
     pub fn open(address: &str, session: &str, width: f32, height: f32) -> Self {
-        Self::open_with_state(
-            test_settings(address, session),
-            test_state(session),
-            width,
-            height,
-        )
+        Self::open_with(test_settings(address), test_state(session), width, height)
     }
 
-    /// A workspace window with these settings, as rexia launched with them would be.
-    pub fn open_with(settings: Settings, width: f32, height: f32) -> Self {
-        Self::open_with_state(settings, rexia::settings::State::default(), width, height)
-    }
-
-    pub fn open_with_state(
-        settings: Settings,
-        state: rexia::settings::State,
-        width: f32,
-        height: f32,
-    ) -> Self {
+    /// A workspace window with these settings and state, as rexia launched with them would
+    /// be.
+    pub fn open_with(settings: Settings, state: State, width: f32, height: f32) -> Self {
         Self::open_with_path(settings, state, None, width, height)
     }
 
+    /// Like `open_with`, saving settings at `path` and state in `state.toml` beside it, as
+    /// `rexia --config` does.
     pub fn open_with_path(
         settings: Settings,
-        state: rexia::settings::State,
+        state: State,
         path: Option<PathBuf>,
         width: f32,
         height: f32,
@@ -198,7 +187,7 @@ impl Harness {
 
     pub fn open_with_renderer(
         settings: Settings,
-        state: rexia::settings::State,
+        state: State,
         path: Option<PathBuf>,
         width: f32,
         height: f32,
@@ -212,7 +201,10 @@ impl Harness {
         });
         let window = cx
             .open_window(size(px(width), px(height)), |window, cx| {
-                cx.new(|cx| Workspace::new(settings, path, state, None, false, window, cx))
+                cx.new(|cx| {
+                    let state_path = path.as_ref().map(|p| p.with_file_name("state.toml"));
+                    Workspace::new(settings, path, state, state_path, false, window, cx)
+                })
             })
             .unwrap();
         let host = cx.update(|cx| window.read(cx).unwrap().host().handle.clone());

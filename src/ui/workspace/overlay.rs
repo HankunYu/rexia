@@ -991,7 +991,7 @@ impl Workspace {
     /// files too for Insert Path.
     fn recent_path_items(&self, files: bool) -> Vec<Item> {
         let host = &self.host().config.id;
-        self.settings
+        self.state
             .recent_paths
             .get(host)
             .into_iter()

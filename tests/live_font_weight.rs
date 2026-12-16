@@ -54,10 +54,10 @@ fn font_faces_and_weight_draw() {
     }
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-font-weight");
-    let mut settings = common::test_settings(&address, &sessions.ids[0]);
+    let mut settings = common::test_settings(&address);
     settings.terminal.font_family = Some("DM Mono".into());
     settings.terminal.font_size = Some(16.);
-    let mut h = Harness::open_with(settings, 1000., 600.);
+    let mut h = Harness::open_with(settings, common::test_state(&sessions.ids[0]), 1000., 600.);
     h.wait("a prompt", |m| {
         (!focused_text(m).trim().is_empty()).then_some(())
     });

@@ -16,7 +16,8 @@ fn settings_search_links_resets_and_palette_share_the_index() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.toml");
     let mut h = Harness::open_with_path(
-        common::test_settings(&address, &sessions.ids[0]),
+        common::test_settings(&address),
+        common::test_state(&sessions.ids[0]),
         Some(path.clone()),
         1250.,
         850.,

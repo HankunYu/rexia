@@ -141,14 +141,14 @@ fn click(h: &mut Harness, key: &str) {
 }
 
 fn open(address: &str, session: &str, minimal: bool) -> Harness {
-    let mut settings: Settings = common::test_settings(address, session);
+    let mut settings: Settings = common::test_settings(address);
     if minimal {
         let interface = &mut settings.interface;
         interface.sidebar_edge = SidebarEdge::Left;
         interface.sidebar_behavior = SidebarBehavior::Always;
         interface.pane_headers = PaneHeaders::Hidden;
     }
-    Harness::open_with(settings, 1280., 800.)
+    Harness::open_with(settings, common::test_state(session), 1280., 800.)
 }
 
 #[test]

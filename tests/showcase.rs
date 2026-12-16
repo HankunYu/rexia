@@ -494,7 +494,7 @@ impl Look {
         noctalia
     }
 
-    fn settings(&self, address: &str, session: &str, shell: &str) -> Settings {
+    fn settings(&self, address: &str, shell: &str) -> Settings {
         Settings {
             hosts: vec![HostConfig {
                 id: "showcase".into(),
@@ -718,7 +718,7 @@ fn showcase_renders_randomized_looks() {
             },
         );
         cx.update(|cx| cx.set_global(theme));
-        let settings = look.settings(&address, &session, &launcher.display().to_string());
+        let settings = look.settings(&address, &launcher.display().to_string());
         let window = cx
             .open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
                 cx.new(|cx| {

@@ -303,6 +303,8 @@ pub struct Workspace {
     window_handle: Option<gpui::AnyWindowHandle>,
     /// Preferences changed since other windows last heard.
     settings_changed: std::cell::Cell<bool>,
+    /// Local state changed since other windows last heard.
+    state_changed: std::cell::Cell<bool>,
     tracker: crate::ui::activity::Tracker,
     notifier: Option<crate::notify::Notifier>,
     _tasks: Vec<Task<()>>,
@@ -525,6 +527,7 @@ impl Workspace {
             link_opener: std::rc::Rc::new(|link: &str, cx: &mut gpui::App| cx.open_url(link)),
             window_handle: Some(window.window_handle()),
             settings_changed: std::cell::Cell::new(false),
+            state_changed: std::cell::Cell::new(false),
             tracker: Default::default(),
             notifier: None,
             _tasks: tasks,
@@ -662,6 +665,7 @@ impl Workspace {
     }
 
     fn save_state(&self) {
+        self.state_changed.set(true);
         if let Some(path) = &self.state_path
             && let Err(error) = self.state.save(path)
         {
@@ -2580,6 +2584,9 @@ impl Render for Workspace {
         });
         if self.settings_changed.take() {
             self.share_settings(cx);
+        }
+        if self.state_changed.take() {
+            self.share_state(cx);
         }
         // Tabs and headers record where they're drawn again this frame; until then, reads
         // see the last frame's.

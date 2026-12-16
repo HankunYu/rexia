@@ -2,7 +2,10 @@
 //! Window. Each window is its own Rex client. The server keeps one active tab per session,
 //! so windows that split a session's tabs between them each pin the tab they show.
 use super::Workspace;
-use crate::{rex::host::HostCommand, settings::Settings};
+use crate::{
+    rex::host::HostCommand,
+    settings::{Settings, State},
+};
 use gpui::{AnyWindowHandle, Context, Window};
 use serde_json::json;
 
@@ -54,7 +57,7 @@ impl Workspace {
     }
 
     /// State for another window: showing `session` on this window's host.
-    fn state_for_window(&self, session: Option<String>) -> crate::settings::State {
+    fn state_for_window(&self, session: Option<String>) -> State {
         let mut state = self.state.clone();
         state.last_host = Some(self.host().config.id.clone());
         state.last_session = session;
@@ -210,6 +213,34 @@ impl Workspace {
         self.settings.host_icons = other.host_icons.clone();
         self.settings.client_label = other.client_label.clone();
         self.apply_settings(cx);
+        cx.notify();
+    }
+
+    /// Share a local state change with rexia's other windows, so whichever saves next
+    /// doesn't write over it.
+    pub(super) fn share_state(&self, cx: &mut Context<Self>) {
+        let shared = self.state.clone();
+        let me = self.window_handle;
+        cx.defer(move |cx| {
+            for handle in cx.windows() {
+                if Some(handle) == me {
+                    continue;
+                }
+                if let Some(other) = handle.downcast::<Workspace>() {
+                    let _ = other.update(cx, |ws, _, cx| ws.adopt_state(&shared, cx));
+                }
+            }
+        });
+    }
+
+    /// Take another window's local state; which host and session it shows stay its own.
+    fn adopt_state(&mut self, other: &State, cx: &mut Context<Self>) {
+        self.state = State {
+            last_host: self.state.last_host.take(),
+            last_session: self.state.last_session.take(),
+            ..other.clone()
+        };
+        self.order_hosts();
         cx.notify();
     }
 

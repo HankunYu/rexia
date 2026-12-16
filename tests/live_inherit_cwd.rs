@@ -70,9 +70,9 @@ fn exercise(address: &str, initial: &str, first: &str, second: &str) {
     )
     .unwrap();
     let source = created["block_ids"][0].as_str().unwrap().to_owned();
-    let mut config = common::test_settings(address, session);
+    let mut config = common::test_settings(address);
     config.terminal.startup_command = "bash --noprofile --norc".into();
-    let mut h = Harness::open_with(config, 1100., 700.);
+    let mut h = Harness::open_with(config, common::test_state(session), 1100., 700.);
     h.wait("source prompt", |m| {
         (m.view()?.active_window()?.focused_block_id.as_deref() == Some(&source)
             && !focused_text(m).is_empty())

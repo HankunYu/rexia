@@ -5,6 +5,7 @@ mod common;
 
 use common::{Harness, Sessions};
 use rexia::{
+    settings::{Settings, State},
     ui::workspace::updates::{Stage, Updater},
     update::download::Progress,
 };
@@ -131,17 +132,17 @@ fn appimages_update_from_signed_releases() {
     }
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-update");
-    let settings = common::test_settings(&address, &sessions.ids[0]);
+    let settings = common::test_settings(&address);
+    let local = common::test_state(&sessions.ids[0]);
 
-    dismissed_updates_are_not_offered_again(settings.clone());
-    an_appimage_updates(settings, &appimage, directory.path(), &corrupt);
+    dismissed_updates_are_not_offered_again(settings.clone(), local.clone());
+    an_appimage_updates(settings, local, &appimage, directory.path(), &corrupt);
 }
 
-fn dismissed_updates_are_not_offered_again(settings: rexia::settings::Settings) {
-    let mut state = rexia::settings::State::default();
-    state.dismissed_update = Some("9.9.9".into());
-    let mut h = Harness::open_with_state(settings.clone(), state.clone(), 1280., 800.);
-    let updater = h.cx.update(|cx| Updater::global(&settings, &state, cx));
+fn dismissed_updates_are_not_offered_again(settings: Settings, mut local: State) {
+    local.dismissed_update = Some("9.9.9".into());
+    let mut h = Harness::open_with(settings.clone(), local.clone(), 1280., 800.);
+    let updater = h.cx.update(|cx| Updater::global(&settings, &local, cx));
     h.run("client.update.check", Value::Null);
     let deadline = Instant::now() + Duration::from_secs(20);
     while state(&mut h, &updater)["latest"] != "9.9.9" {
@@ -153,13 +154,14 @@ fn dismissed_updates_are_not_offered_again(settings: rexia::settings::Settings) 
 }
 
 fn an_appimage_updates(
-    settings: rexia::settings::Settings,
+    settings: Settings,
+    local: State,
     appimage: &Path,
     directory: &Path,
     corrupt: &AtomicBool,
 ) {
-    let mut h = Harness::open_with(settings.clone(), 1280., 800.);
-    let updater = h.cx.update(|cx| Updater::global(&settings, cx));
+    let mut h = Harness::open_with(settings.clone(), local.clone(), 1280., 800.);
+    let updater = h.cx.update(|cx| Updater::global(&settings, &local, cx));
     assert_eq!(state(&mut h, &updater)["install"], "appimage");
 
     // A corrupted download fails its signed checksum and leaves the AppImage alone.

@@ -828,7 +828,7 @@ pub struct Settings {
 
 /// Local UI state, saved as TOML in `$XDG_DATA_HOME/rexia/state.toml`.
 /// This changes from system to system and is kept out of `settings.toml`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
     /// The order hosts are listed in, by ID, once someone moves one.
@@ -920,21 +920,6 @@ impl Default for Settings {
     }
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self {
-            host_order: Vec::new(),
-            last_host: None,
-            last_session: None,
-            recent_paths: Default::default(),
-            applied_origins: Default::default(),
-            muted_tabs: Default::default(),
-            dismissed_update: None,
-            sidebar: SidebarSettings::default(),
-        }
-    }
-}
-
 pub fn default_path() -> PathBuf {
     config_home().join("rexia/settings.toml")
 }
@@ -992,6 +977,19 @@ impl State {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(error.into()),
         }
+    }
+
+    /// Read local state from `path`. Before it exists, take what an older `settings.toml`
+    /// at `settings_path` kept and save it at once, before saving settings drops it there.
+    pub fn load_or_migrate(path: &Path, settings_path: &Path) -> Result<Self> {
+        if path.exists() {
+            return Self::load(path);
+        }
+        let legacy = Self::load(settings_path).unwrap_or_default();
+        if legacy != Self::default() {
+            legacy.save(path)?;
+        }
+        Ok(legacy)
     }
 
     /// Write atomically, so a crash never leaves a half-written file.
@@ -1107,6 +1105,10 @@ mod tests {
         .unwrap();
         let settings = Settings::load(&path).unwrap();
         assert_eq!(settings, Settings::default());
+        settings.save(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("each_process"));
+        assert!(!saved.contains("activity_by_priority"));
 
         let mut state = State::default();
         assert!(state.sidebar.host_selected("new-host"));
@@ -1118,5 +1120,50 @@ mod tests {
         assert!(!saved.sidebar.host_selected("new-host"));
         assert!(saved.sidebar.session_collapsed("local", "s"));
         assert!(!saved.sidebar.session_collapsed("remote", "s"));
+    }
+
+    #[test]
+    fn local_state_moves_out_of_older_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.toml");
+        let state_path = dir.path().join("data/state.toml");
+        std::fs::write(
+            &settings_path,
+            "last_session = \"s\"\nhost_order = [\"b\", \"a\"]\n\
+             [terminal]\nfont_size = 15.0\n\
+             [sidebar]\nonline_only = true\n\
+             [muted_tabs]\nlocal = [\"w\"]\n",
+        )
+        .unwrap();
+
+        let state = State::load_or_migrate(&state_path, &settings_path).unwrap();
+        assert_eq!(state.last_session.as_deref(), Some("s"));
+        assert_eq!(state.host_order, ["b", "a"]);
+        assert!(state.sidebar.online_only);
+        assert_eq!(state.muted_tabs["local"], ["w"]);
+        // Saved right away, so rewriting settings.toml can't lose it.
+        assert_eq!(State::load(&state_path).unwrap(), state);
+
+        let settings = Settings::load(&settings_path).unwrap();
+        assert_eq!(settings.terminal.font_size, Some(15.0));
+        settings.save(&settings_path).unwrap();
+        let rewritten = std::fs::read_to_string(&settings_path).unwrap();
+        assert!(!rewritten.contains("last_session"));
+        assert!(!rewritten.contains("muted_tabs"));
+        assert_eq!(
+            State::load_or_migrate(&state_path, &settings_path).unwrap(),
+            state
+        );
+    }
+
+    #[test]
+    fn no_state_file_without_older_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.toml");
+        let state_path = dir.path().join("state.toml");
+        std::fs::write(&settings_path, "[terminal]\nfont_size = 15.0\n").unwrap();
+        let state = State::load_or_migrate(&state_path, &settings_path).unwrap();
+        assert_eq!(state, State::default());
+        assert!(!state_path.exists());
     }
 }

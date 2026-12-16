@@ -21,7 +21,8 @@ pub struct Options {
     /// Show this session first, by ID.
     #[arg(long, short = 's')]
     pub session: Option<String>,
-    /// Use this settings file instead of $XDG_CONFIG_HOME/rexia/settings.toml.
+    /// Use this settings file instead of $XDG_CONFIG_HOME/rexia/settings.toml, and keep
+    /// local state in state.toml beside it instead of $XDG_DATA_HOME/rexia/state.toml.
     #[arg(long)]
     pub config: Option<PathBuf>,
     /// Print the Noctalia template registration for rexia's palette, then exit.
@@ -58,12 +59,7 @@ pub fn run() -> anyhow::Result<()> {
         .map(|p| p.with_file_name("state.toml"))
         .unwrap_or_else(settings::default_state_path);
     let mut settings = Settings::load(&path)?;
-    let mut state = if state_path.exists() {
-        settings::State::load(&state_path)?
-    } else {
-        // Migrate legacy local-state fields from an older settings.toml.
-        settings::State::load(&path).unwrap_or_default()
-    };
+    let mut state = settings::State::load_or_migrate(&state_path, &path)?;
     let save_path = if let Some(server) = &options.server {
         // A one-off server replaces the host list for this run and isn't saved.
         settings.hosts = vec![HostConfig {

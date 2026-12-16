@@ -272,7 +272,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Move a host up (-1) or down (1) the list; the order is kept in settings.
+    /// Move a host up (-1) or down (1) the list; the order is kept in local state.
     pub fn move_host(&mut self, index: usize, by: isize, cx: &mut Context<Self>) {
         let to = index.saturating_add_signed(by);
         if index >= self.hosts.len() || to >= self.hosts.len() || to == index {
@@ -286,7 +286,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Put the hosts in the order settings keep; hosts it doesn't name go last.
+    /// Put the hosts in the order local state keeps; hosts it doesn't name go last.
     pub(super) fn order_hosts(&mut self) {
         let order = &self.state.host_order;
         if order.is_empty() {

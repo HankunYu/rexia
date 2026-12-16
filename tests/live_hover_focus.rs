@@ -76,10 +76,10 @@ fn floating_pane_keeps_hover_focus_over_a_tiled_pane() {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-floating-hover-focus");
     let session = &sessions.ids[0];
-    let mut settings = common::test_settings(&address, session);
+    let mut settings = common::test_settings(&address);
     settings.interface.focus_follows_mouse = true;
     settings.interface.animation = rexia::settings::AnimationStyle::Off;
-    let mut h = Harness::open_with(settings, 1100., 800.);
+    let mut h = Harness::open_with(settings, common::test_state(session), 1100., 800.);
     let tiled = h.wait("the tiled pane", |m| {
         m.view()?.active_window()?.focused_block_id.clone()
     });
@@ -139,9 +139,9 @@ fn typing_goes_to_the_hovered_pane() {
     };
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-hover-focus");
-    let mut settings = common::test_settings(&address, &sessions.ids[0]);
+    let mut settings = common::test_settings(&address);
     settings.interface.focus_follows_mouse = true;
-    let mut h = Harness::open_with(settings, 1100., 800.);
+    let mut h = Harness::open_with(settings, common::test_state(&sessions.ids[0]), 1100., 800.);
     h.wait("a prompt", |m| {
         (!focused_text(m).trim().is_empty()).then_some(())
     });

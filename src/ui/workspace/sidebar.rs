@@ -33,8 +33,8 @@ impl Workspace {
             && self.settings.interface.sidebar_tabs == crate::settings::SidebarTabs::Above
     }
 
-    fn sidebar_settings_changed(&self, cx: &mut Context<Self>) {
-        self.save_settings();
+    fn sidebar_state_changed(&self, cx: &mut Context<Self>) {
+        self.save_state();
         cx.notify();
     }
 
@@ -53,7 +53,7 @@ impl Workspace {
         if !hosts.remove(id) {
             hosts.insert(id.to_owned());
         }
-        self.sidebar_settings_changed(cx);
+        self.sidebar_state_changed(cx);
     }
 
     pub(super) fn toggle_host_collapsed(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -61,7 +61,7 @@ impl Workspace {
         if !collapsed.remove(id) {
             collapsed.insert(id.to_owned());
         }
-        self.sidebar_settings_changed(cx);
+        self.sidebar_state_changed(cx);
     }
 
     pub(super) fn set_session_expanded(
@@ -85,7 +85,7 @@ impl Workspace {
             }
         }
         if changed {
-            self.sidebar_settings_changed(cx);
+            self.sidebar_state_changed(cx);
         } else {
             cx.notify();
         }
@@ -155,7 +155,7 @@ impl Workspace {
             }
         }
         if changed {
-            self.sidebar_settings_changed(cx);
+            self.sidebar_state_changed(cx);
         }
     }
 
@@ -272,7 +272,7 @@ impl Workspace {
                 let sidebar = &mut ws.state.sidebar;
                 sidebar.selected_hosts = None;
                 sidebar.online_only = false;
-                ws.sidebar_settings_changed(cx);
+                ws.sidebar_state_changed(cx);
             }));
         let online = menu_row("online-hosts", theme)
             .role(Role::MenuItemCheckBox)
@@ -284,7 +284,7 @@ impl Workspace {
             .child(self.track_bounds("host-filter:online".into(), cx))
             .on_click(cx.listener(|ws, _, _, cx| {
                 ws.state.sidebar.online_only = !ws.state.sidebar.online_only;
-                ws.sidebar_settings_changed(cx);
+                ws.sidebar_state_changed(cx);
             }));
         let mut menu = div()
             .id("host-filter-menu")
@@ -359,7 +359,7 @@ impl Workspace {
                     let id = id.clone();
                     move |ws, _, _, cx| {
                         ws.state.sidebar.selected_hosts = Some([id.clone()].into());
-                        ws.sidebar_settings_changed(cx);
+                        ws.sidebar_state_changed(cx);
                     }
                 }));
             let checked = div()

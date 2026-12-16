@@ -98,10 +98,10 @@ fn crowded_floating_split_has_a_shared_actions_picker() {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-crowded-float");
     let session = &sessions.ids[0];
-    let mut settings = common::test_settings(&address, session);
+    let mut settings = common::test_settings(&address);
     settings.interface.sidebar = true;
     settings.interface.animation = rexia::settings::AnimationStyle::Off;
-    let mut h = Harness::open_with(settings, 480., 320.);
+    let mut h = Harness::open_with(settings, common::test_state(session), 480., 320.);
     const COUNT: usize = 8;
     common::request(
         &control,
@@ -214,10 +214,10 @@ fn exercise_floating_header(sidebar: bool) {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-uneven-floating-split");
     let session = &sessions.ids[0];
-    let mut settings = common::test_settings(&address, session);
+    let mut settings = common::test_settings(&address);
     settings.interface.sidebar = sidebar;
     settings.interface.animation = rexia::settings::AnimationStyle::Off;
-    let mut h = Harness::open_with(settings, 480., 320.);
+    let mut h = Harness::open_with(settings, common::test_state(session), 480., 320.);
     h.run("pane.new_floating", Value::Null);
     let (layer_id, left) = h.wait("the floating terminal", |m| {
         let pane = m

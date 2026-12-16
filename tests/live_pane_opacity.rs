@@ -108,17 +108,24 @@ fn only_backgrounds_follow_pane_and_window_focus() {
     let session = &sessions.ids[0];
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.toml");
-    let mut config = common::test_settings(&address, session);
+    let mut config = common::test_settings(&address);
     config.interface.active_pane_opacity = 0.5;
     config.interface.inactive_pane_opacity = 0.25;
     // The sidebar's surface lies under the panes; clear it to see them over the desktop.
     config.interface.sidebar_opacity = 0.;
     config.terminal.padding_x = 16.;
     config.terminal.padding_y = 16.;
-    let mut h = Harness::open_with_renderer(config, Some(path.clone()), 1100., 700., || {
-        Ok(gpui_platform::current_headless_renderer()?
-            .map(|r| Box::new(Backdrop(r)) as Box<dyn gpui::PlatformHeadlessRenderer>))
-    });
+    let mut h = Harness::open_with_renderer(
+        config,
+        common::test_state(session),
+        Some(path.clone()),
+        1100.,
+        700.,
+        || {
+            Ok(gpui_platform::current_headless_renderer()?
+                .map(|r| Box::new(Backdrop(r)) as Box<dyn gpui::PlatformHeadlessRenderer>))
+        },
+    );
     let first = h.wait("prompt", |m| {
         (!focused_text(m).is_empty())
             .then(|| m.view()?.active_window()?.focused_block_id.clone())

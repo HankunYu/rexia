@@ -7,7 +7,7 @@ use gpui::{
 };
 use rexia::{
     rex::host::HostCommand,
-    settings::{HostConfig, Settings},
+    settings::{HostConfig, Settings, State},
     ui::workspace::Workspace,
 };
 use serde_json::{Value, json};
@@ -42,11 +42,17 @@ fn collapsed_rows_survive_activity_and_reopening() {
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-sidebar-disclosure");
     let session = &sessions.ids[0];
-    let settings = common::test_settings(&address, session);
+    let settings = common::test_settings(&address);
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.toml");
     settings.save(&path).unwrap();
-    let mut h = Harness::open_with_path(settings, Some(path.clone()), 1100., 760.);
+    let mut h = Harness::open_with_path(
+        settings,
+        common::test_state(session),
+        Some(path.clone()),
+        1100.,
+        760.,
+    );
     let tab = h.wait("the tab", |m| {
         Some(m.view()?.active_window()?.id().to_owned())
     });
@@ -67,7 +73,12 @@ fn collapsed_rows_survive_activity_and_reopening() {
     });
     drop(h);
 
-    let mut reopened = Harness::open_with(Settings::load(&path).unwrap(), 1100., 760.);
+    let mut reopened = Harness::open_with(
+        Settings::load(&path).unwrap(),
+        State::load(&path.with_file_name("state.toml")).unwrap(),
+        1100.,
+        760.,
+    );
     reopened.wait("the same session", |m| {
         (m.selected.as_ref() == Some(session)).then_some(())
     });
@@ -103,7 +114,7 @@ fn host_filter_keeps_checkboxes_independent_and_saves_the_solo_choice() {
     let other = &other_sessions.ids[0];
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.toml");
-    let mut settings = common::test_settings(&address, primary);
+    let mut settings = common::test_settings(&address);
     settings.hosts.extend([
         HostConfig {
             id: "alt".into(),
@@ -116,7 +127,14 @@ fn host_filter_keeps_checkboxes_independent_and_saves_the_solo_choice() {
             endpoint: format!("unix://{}/no-server.sock", directory.path().display()),
         },
     ]);
-    let mut h = Harness::open_with_path(settings, Some(path.clone()), 1100., 760.);
+    settings.save(&path).unwrap();
+    let mut h = Harness::open_with_path(
+        settings,
+        common::test_state(primary),
+        Some(path.clone()),
+        1100.,
+        760.,
+    );
     h.wait_ui("both servers load their session", |ws| {
         ws.element_bounds(&format!("session:0:{primary}"))?;
         ws.element_bounds(&format!("session:1:{other}"))
@@ -155,8 +173,12 @@ fn host_filter_keeps_checkboxes_independent_and_saves_the_solo_choice() {
     assert_eq!(h.workspace(|ws| ws.host().config.id.clone()), "test");
     h.screenshot("sidebar-host-filter-solo");
 
-    let loaded = Settings::load(&path).unwrap();
-    let mut relaunched = Harness::open_with(loaded, 1100., 760.);
+    let mut relaunched = Harness::open_with(
+        Settings::load(&path).unwrap(),
+        State::load(&path.with_file_name("state.toml")).unwrap(),
+        1100.,
+        760.,
+    );
     relaunched.wait_ui("relaunched window restores Alternate", |ws| {
         ws.element_bounds(&format!("session:1:{other}"))
     });

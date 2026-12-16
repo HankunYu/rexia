@@ -37,11 +37,11 @@ fn box_drawing_joins_across_rows() {
     };
     let control = common::connect(&address);
     let sessions = Sessions::create(&control, "rexia-box-drawing");
-    let mut settings = common::test_settings(&address, &sessions.ids[0]);
+    let mut settings = common::test_settings(&address);
     settings.terminal.font_family = Some("DejaVu Sans Mono".into());
     settings.terminal.font_size = Some(11.);
     settings.terminal.line_height = 1.5;
-    let mut h = Harness::open_with(settings, 900., 420.);
+    let mut h = Harness::open_with(settings, common::test_state(&sessions.ids[0]), 900., 420.);
     h.wait("a prompt", |m| {
         (!focused_text(m).trim().is_empty()).then_some(())
     });
