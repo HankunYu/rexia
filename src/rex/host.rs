@@ -442,6 +442,43 @@ pub struct HostHandle {
     pub model: Arc<Mutex<HostModel>>,
     commands: flume::Sender<HostCommand>,
     pub wake: flume::Receiver<()>,
+    pub frames: FrameChanges,
+}
+
+/// Panes that drew a new frame and changed nothing else, so only they need to redraw.
+/// Everything else wakes the whole host.
+#[derive(Clone)]
+pub struct FrameChanges {
+    blocks: Arc<Mutex<HashSet<String>>>,
+    sender: flume::Sender<()>,
+    receiver: flume::Receiver<()>,
+}
+
+impl Default for FrameChanges {
+    fn default() -> Self {
+        let (sender, receiver) = flume::bounded(1);
+        Self {
+            blocks: Arc::default(),
+            sender,
+            receiver,
+        }
+    }
+}
+
+impl FrameChanges {
+    fn mark(&self, block: &str) {
+        self.blocks
+            .lock()
+            .expect("frame changes")
+            .insert(block.to_owned());
+        let _ = self.sender.try_send(());
+    }
+
+    /// Wait for panes with new frames, and take them.
+    pub async fn next(&self) -> HashSet<String> {
+        let _ = self.receiver.recv_async().await;
+        std::mem::take(&mut *self.blocks.lock().expect("frame changes"))
+    }
 }
 
 impl HostHandle {
@@ -449,9 +486,11 @@ impl HostHandle {
         let model = Arc::new(Mutex::new(HostModel::default()));
         let (commands, receiver) = flume::unbounded();
         let (wake_tx, wake) = flume::bounded(1);
+        let frames = FrameChanges::default();
         let shared = Shared {
             model: model.clone(),
             wake: wake_tx,
+            frames: frames.clone(),
         };
         let worker_endpoint = endpoint.clone();
         std::thread::Builder::new()
@@ -473,6 +512,7 @@ impl HostHandle {
             model,
             commands,
             wake,
+            frames,
         }
     }
 
@@ -583,6 +623,7 @@ impl Drop for HostHandle {
 struct Shared {
     model: Arc<Mutex<HostModel>>,
     wake: flume::Sender<()>,
+    frames: FrameChanges,
 }
 
 impl Shared {
@@ -1792,7 +1833,7 @@ impl Host {
                 block.clone(),
                 pane.clone(),
                 receiver,
-                self.shared.wake.clone(),
+                self.shared.clone(),
             ));
             self.workers.insert(
                 block.clone(),
@@ -2038,8 +2079,9 @@ async fn stream(
     block: String,
     pane: PaneHandle,
     commands: flume::Receiver<PaneCommand>,
-    wake: flume::Sender<()>,
+    shared: Shared,
 ) {
+    let Shared { wake, frames, .. } = shared;
     let publish = |change: &dyn Fn(&mut PaneModel)| {
         let mut model = pane.model.lock().expect("pane model");
         change(&mut model);
@@ -2151,13 +2193,22 @@ async fn stream(
                     }, if dirty => {
                         dirty = false;
                         if let Some(frame) = terminal.frame()? {
-                            let frame = Arc::new(frame);
                             let exit = terminal.exit_code;
-                            publish(&|m| {
-                                m.frame = Some(frame.clone());
-                                m.status = PaneStatus::Live;
-                                if exit.is_some() { m.exit_code = exit; }
-                            });
+                            let mut model = pane.model.lock().expect("pane model");
+                            // A first frame, a status or an exit matters beyond the pane.
+                            let host_sees = model.frame.is_none()
+                                || model.status != PaneStatus::Live
+                                || (exit.is_some() && model.exit_code != exit);
+                            model.frame = Some(Arc::new(frame));
+                            model.status = PaneStatus::Live;
+                            if exit.is_some() { model.exit_code = exit; }
+                            model.revision += 1;
+                            drop(model);
+                            if host_sees {
+                                let _ = wake.try_send(());
+                            } else {
+                                frames.mark(&block);
+                            }
                         }
                     }
                 }
@@ -2204,6 +2255,7 @@ mod tests {
             model: Arc::default(),
             commands,
             wake,
+            frames: FrameChanges::default(),
         };
         for (response, reported, cached, expected) in [
             (

@@ -448,6 +448,15 @@ pub struct CellSize {
     pub height: Pixels,
 }
 
+/// What the workspace draws from a pane's frame: the terminal's colors, the header's fill
+/// and find's match count. A frame that changes none of them redraws only its pane.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FrameChrome {
+    colors: Option<(u32, u32)>,
+    header_fill: Option<u32>,
+    search: Option<(usize, Option<usize>)>,
+}
+
 pub struct TerminalPane {
     /// Kitty graphics ready to draw, by image, generation and the part shown.
     textures: HashMap<(u32, u64, [u32; 4]), Arc<RenderImage>>,
@@ -666,6 +675,17 @@ impl TerminalPane {
     /// The color the pane header takes to match the program, while the padding fills.
     pub fn header_fill(&self) -> Option<u32> {
         top_fill(&*self.frame()?, self.padding_fill)
+    }
+
+    pub fn chrome(&self) -> FrameChrome {
+        let Some(frame) = self.frame() else {
+            return FrameChrome::default();
+        };
+        FrameChrome {
+            colors: Some((frame.fg, frame.bg)),
+            header_fill: top_fill(&frame, self.padding_fill),
+            search: frame.search,
+        }
     }
 
     /// The frame's images with their textures, made once per image and part. Textures

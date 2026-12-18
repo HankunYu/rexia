@@ -53,7 +53,7 @@ use super::{
     components::{SMALL_ICON_BUTTON_WIDTH, dot, small_icon_button},
     fonts::{self, TerminalFont},
     icons::icon,
-    terminal::{PaneEvent, TerminalPane},
+    terminal::{FrameChrome, PaneEvent, TerminalPane},
     theme::Theme,
     titles,
 };
@@ -117,9 +117,11 @@ pub struct HostEntry {
     /// The host's ID in the home server's host list, for hosts that come from it.
     pub server_id: Option<String>,
     _wake: Task<()>,
+    _frames: Task<()>,
 }
 
-/// Start a host worker and the task that redraws the workspace when it changes.
+/// Start a host worker and the tasks that redraw the workspace when it changes, and only
+/// a pane when just its terminal drew.
 fn spawn_host(
     config: HostConfig,
     identity: &Identity,
@@ -148,11 +150,24 @@ fn spawn_host(
             }
         }
     });
+    let frames = handle.frames.clone();
+    let frame_task = cx.spawn(async move |this, cx| {
+        loop {
+            let blocks = frames.next().await;
+            if this
+                .update(cx, |ws, cx| ws.sync_frames(blocks, cx))
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
     HostEntry {
         config,
         handle,
         server_id: None,
         _wake: task,
+        _frames: frame_task,
     }
 }
 
@@ -185,6 +200,8 @@ pub struct Workspace {
     pub hosts: Vec<HostEntry>,
     pub active: usize,
     panes: HashMap<String, Entity<TerminalPane>>,
+    /// What the workspace last saw of each pane's frame.
+    pane_chrome: HashMap<String, FrameChrome>,
     font: TerminalFont,
     focus: FocusHandle,
     /// The pane area in window coordinates, from the last paint.
@@ -458,6 +475,7 @@ impl Workspace {
             hosts,
             active,
             panes: HashMap::new(),
+            pane_chrome: HashMap::new(),
             focus: cx.focus_handle(),
             area: Bounds::default(),
             notice_area: None,
@@ -764,6 +782,9 @@ impl Workspace {
         // reuses focus, sizing and drawing state rather than creating new panes.
         self.panes
             .retain(|block, _| model.panes.contains_key(block));
+        let panes = &self.panes;
+        self.pane_chrome
+            .retain(|block, _| panes.contains_key(block));
         let copy_on_select = self.settings.terminal.copy_on_select;
         let force_cursor = self
             .settings
@@ -886,6 +907,27 @@ impl Workspace {
             self.save_state();
         }
         cx.notify();
+    }
+
+    /// Redraw the panes whose terminals drew, and the workspace only when what it shows of
+    /// them changed.
+    fn sync_frames(&mut self, blocks: HashSet<String>, cx: &mut Context<Self>) {
+        let mut chrome_changed = false;
+        for block in blocks {
+            let Some(pane) = self.panes.get(&block) else {
+                continue;
+            };
+            let chrome = pane.update(cx, |pane, cx| {
+                if pane.changed() {
+                    cx.notify();
+                }
+                pane.chrome()
+            });
+            chrome_changed |= self.pane_chrome.insert(block, chrome) != Some(chrome);
+        }
+        if chrome_changed {
+            cx.notify();
+        }
     }
 
     fn call(&self, method: &str, payload: Value) {
