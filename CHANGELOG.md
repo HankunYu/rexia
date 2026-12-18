@@ -13,6 +13,9 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Antigravity icon.
 - Settings › Terminal › Advanced font › Font smoothing chooses grayscale or
   subpixel antialiasing for Rexia's text.
+- Settings › Interface › Animation › Animate status in background windows. Turn
+  it off to keep working dots and waiting marks still while the window is in
+  the background.
 
 ### Changed
 
@@ -25,6 +28,15 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and collapsed rows, recent paths, muted tabs and a dismissed update, moves
   to `$XDG_DATA_HOME/rexia/state.toml`. Rexia moves it there from an older
   `settings.toml` the first time it starts.
+
+### Fixed
+
+- Rexia no longer keeps a CPU core busy while a program shows working dots or
+  waits for input. Status marks redrew the whole window on every display
+  frame, terminals included. Terminals now redraw only when they change, and
+  status marks move at up to 30 frames a second, or 10 in a background window.
+- A busy terminal uses less CPU. Its output redraws that pane, not the whole
+  window.
 
 ## [0.7.1] - 2026-12-14
 
