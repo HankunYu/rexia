@@ -345,7 +345,7 @@ impl Workspace {
                             )
                             .children(
                                 activity.map(|(state, badge)| {
-                                    activity_mark(state, badge, motion, theme)
+                                    activity_mark(state, badge, &motion, theme)
                                 }),
                             )
                             // Row actions, shown while the pointer is on the row.
@@ -615,7 +615,7 @@ impl Workspace {
                             13.,
                             mark.map(|(state, _)| state),
                             row_surface,
-                            motion,
+                            &motion,
                             theme,
                         )
                     })
@@ -653,7 +653,7 @@ impl Workspace {
                     })
                     .children(
                         mark.filter(|(state, _)| *state == ProgramState::Working)
-                            .map(|(state, badge)| activity_mark(state, badge, motion, theme)),
+                            .map(|(state, badge)| activity_mark(state, badge, &motion, theme)),
                     )
                     // Close, shown while the pointer is on the row.
                     .when(selected, |d| {

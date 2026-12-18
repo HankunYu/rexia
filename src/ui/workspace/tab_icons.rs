@@ -1,5 +1,5 @@
 //! The stack of pane icons on each tab: which panes show, and how each is colored.
-use super::Workspace;
+use super::{Workspace, status_motion::StatusMotion};
 use crate::{
     rex::{activity::ProgramState, host::HostModel, view::Window},
     settings::{InterfaceSettings, ShellIconTheme, TabIconColor},
@@ -10,9 +10,7 @@ use crate::{
     },
 };
 use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnimationExt as _, AnyElement, BoxShadow, Hsla, IntoElement, ParentElement, Styled, div, px,
-};
+use gpui::{AnyElement, BoxShadow, Hsla, IntoElement, ParentElement, Styled, div, px};
 
 /// Vertical tabs show up to three icons; horizontal tabs up to five.
 pub const VERTICAL_MAX: u8 = 3;
@@ -110,7 +108,7 @@ pub fn with_status(
     size: f32,
     status: Option<ProgramState>,
     ring: Hsla,
-    animate: bool,
+    motion: &StatusMotion,
     theme: &Theme,
 ) -> AnyElement {
     let tile = size + 4.;
@@ -137,14 +135,10 @@ pub fn with_status(
                 .border(px(1.5))
                 .border_color(ring)
         }));
-    if animate && matches!(status, Some(ProgramState::Blocked | ProgramState::Error)) {
-        return column
-            .with_animation(
-                "tab-icon-hop",
-                gpui::Animation::new(super::ATTENTION_HOP_PERIOD).repeat_synced(),
-                |column, t| column.top(px(-super::attention_hop(t))),
-            )
-            .into_any_element();
+    if matches!(status, Some(ProgramState::Blocked | ProgramState::Error))
+        && let Some(hop) = motion.hop()
+    {
+        return column.top(px(-hop)).into_any_element();
     }
     column.into_any_element()
 }

@@ -514,6 +514,9 @@ pub struct InterfaceSettings {
     #[serde(alias = "vertical_side")]
     pub toggle_edge: SidebarEdge,
     pub animation: AnimationStyle,
+    /// Keep program status marks moving, at a lower frame rate, while the window is in the
+    /// background.
+    pub animate_status_in_background: bool,
     /// Experimental: Go to Anything lists every session, pane and reporting program.
     pub quick_switcher: bool,
     pub sidebar_text_size: SidebarTextSize,
@@ -570,6 +573,7 @@ impl Default for InterfaceSettings {
             bend_under_glow: true,
             toggle_edge: SidebarEdge::Top,
             animation: AnimationStyle::Natural,
+            animate_status_in_background: true,
             quick_switcher: false,
             sidebar_text_size: SidebarTextSize::Medium,
             sidebar_indent: 0.,

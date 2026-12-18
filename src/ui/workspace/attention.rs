@@ -516,7 +516,7 @@ impl Workspace {
                     )
                     .children(
                         row.mark
-                            .map(|(state, badge)| activity_mark(state, badge, motion, theme)),
+                            .map(|(state, badge)| activity_mark(state, badge, &motion, theme)),
                     )
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         ws.select_session(host, session.clone(), cx);

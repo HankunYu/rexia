@@ -116,6 +116,11 @@ const NAMES: &[(&str, &str, &str)] = &[
     ),
     ("interface.animation", "animation-style", "Animation style"),
     (
+        "interface.animate_status_in_background",
+        "background-status-motion",
+        "Animate status in background windows",
+    ),
+    (
         "interface.quick_switcher",
         "quick-switcher",
         "New quick switcher",
