@@ -1532,7 +1532,12 @@ impl Workspace {
                             d.bg(theme.background.opacity(opacity))
                         })
                         .child(match &terminal {
-                            Some(terminal) => terminal.clone().into_any_element(),
+                            // A pane redraws only when it's notified or moves, not whenever
+                            // the workspace does.
+                            Some(terminal) => terminal
+                                .clone()
+                                .cached(gpui::StyleRefinement::default().size_full())
+                                .into_any_element(),
                             None => self.render_onboarding(&session, &pane.block_id, theme, cx),
                         }),
                 );
