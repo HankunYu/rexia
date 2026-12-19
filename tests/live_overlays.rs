@@ -166,6 +166,6 @@ fn palettes_switchers_dialogs_and_find() {
     });
     println!("remove host: gone from the server and the sidebar");
 
-    let leftover: Vec<Value> = h.host.snapshot().hosts;
+    let leftover: Vec<Value> = h.host.snapshot().hosts.to_vec();
     assert!(leftover.iter().all(|host| host["label"] != json!("studio")));
 }

@@ -91,7 +91,8 @@ pub struct HostModel {
     /// built-in Tailscale, which rexia's usual API revision doesn't say.
     pub tailscale_outbound: bool,
     pub client_id: Option<String>,
-    pub server: Value,
+    // The JSON parts are shared: the UI copies the whole model every time it draws.
+    pub server: Arc<Value>,
     pub sessions: Vec<SessionSummary>,
     pub views: HashMap<String, View>,
     pub selected: Option<String>,
@@ -102,8 +103,8 @@ pub struct HostModel {
     pub notifications: Vec<Notification>,
     pub performs: Vec<PerformRequest>,
     pub prompt: Option<prompt::Request>,
-    pub keymap: Option<Value>,
-    pub hosts: Vec<Value>,
+    pub keymap: Option<Arc<Value>>,
+    pub hosts: Arc<Vec<Value>>,
     /// Bumped on every reconnect, when activity is re-read from scratch.
     pub epoch: u64,
     /// Tabs this client shows instead of the session's active one, by session. The server
@@ -1056,7 +1057,7 @@ impl Host {
             m.api_revision = control.welcome.api_revision;
             m.server_revision = control.welcome.api_server_revision;
             m.client_id = client_id;
-            m.server = server;
+            m.server = Arc::new(server);
             m.sessions = sessions;
             m.views = views;
             let pinned: Vec<String> = m.pins.keys().cloned().collect();
@@ -1189,14 +1190,14 @@ impl Host {
     async fn refresh_hosts(&self, control: &Control) {
         if let Ok(reply) = control.value("hosts.list", json!({})).await {
             let hosts = reply["hosts"].as_array().cloned().unwrap_or_default();
-            self.shared.update(|m| m.hosts = hosts);
+            self.shared.update(|m| m.hosts = Arc::new(hosts));
         }
     }
 
     async fn fetch_keymap(&mut self, control: &Control, request: Value) {
         self.keymap_request = Some(request.clone());
         match control.value("client.keymap", request).await {
-            Ok(keymap) => self.shared.update(|m| m.keymap = Some(keymap)),
+            Ok(keymap) => self.shared.update(|m| m.keymap = Some(Arc::new(keymap))),
             Err(error) => self
                 .shared
                 .notice(format!("Couldn't read key bindings: {error:#}")),
@@ -1368,9 +1369,9 @@ impl Host {
                     self.refresh_outbound(control).await;
                     self.shared.update(|m| {
                         if !m.server.is_object() {
-                            m.server = json!({});
+                            m.server = Arc::new(json!({}));
                         }
-                        m.server["tailscale"] = status.clone();
+                        Arc::make_mut(&mut m.server)["tailscale"] = status.clone();
                         m.tailscale_revision += 1;
                     });
                 }

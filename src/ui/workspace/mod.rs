@@ -320,7 +320,7 @@ pub struct Workspace {
     new_window_session: Option<(String, Option<String>)>,
     /// The active host's keymap, and the reply it came from.
     keymap: Keymap,
-    keymap_source: Option<Value>,
+    keymap_source: Option<std::sync::Arc<Value>>,
     /// Active key modes, innermost last.
     modes: Vec<String>,
     /// Keys typed so far of a sequence, each as its spellings.

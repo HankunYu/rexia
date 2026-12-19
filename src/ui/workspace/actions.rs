@@ -44,11 +44,12 @@ impl Workspace {
             .expect("host model")
             .keymap
             .clone();
-        if value.as_ref() != self.keymap_source.as_ref() {
+        // Arc compares by pointer first, so an unchanged keymap costs nothing here.
+        if value != self.keymap_source {
             // Until the server answers, rexia's own defaults apply, so early keys still work.
             self.keymap = value
                 .as_ref()
-                .map(Keymap::parse)
+                .map(|value| Keymap::parse(value))
                 .unwrap_or_else(|| actions::fallback_keymap(&self.settings.shortcuts));
             // A mode the new keymap no longer has can't stay active.
             self.modes.retain(|m| self.keymap.modes.contains_key(m));

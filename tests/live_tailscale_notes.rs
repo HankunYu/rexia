@@ -13,7 +13,7 @@ use std::{cell::RefCell, rc::Rc};
 fn tailscale(h: &mut Harness, status: Value) {
     {
         let mut model = h.host.model.lock().unwrap();
-        model.server["tailscale"] = status;
+        std::sync::Arc::make_mut(&mut model.server)["tailscale"] = status;
         model.tailscale_revision += 1;
     }
     h.pump();
