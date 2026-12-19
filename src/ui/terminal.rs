@@ -1968,214 +1968,125 @@ impl Render for TerminalPane {
                     dimmed,
                 };
                 window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-                    for &(area, rgb, explicit) in &backgrounds {
-                        if !explicit {
-                            let alpha = background_opacity(rgb, frame.bg, opacity);
-                            window.paint_quad(
-                                fill(area, dim(color(rgb)).opacity(alpha))
-                                    .corner_radii(shared_corners(area, bounds, corners)),
-                            );
+                    // Each stage paints in one GPUI layer: primitives in a layer share its
+                    // draw order instead of each finding its own in the scene's bounds
+                    // tree, which costs more the more a terminal draws.
+                    window.paint_layer(bounds, |window| {
+                        for &(area, rgb, explicit) in &backgrounds {
+                            if !explicit {
+                                let alpha = background_opacity(rgb, frame.bg, opacity);
+                                window.paint_quad(
+                                    fill(area, dim(color(rgb)).opacity(alpha))
+                                        .corner_radii(shared_corners(area, bounds, corners)),
+                                );
+                            }
                         }
-                    }
+                    });
                     paint_images(Layer::BelowBackground, window);
-                    for &(area, rgb, explicit) in &backgrounds {
-                        if explicit {
-                            let alpha = background_opacity(rgb, frame.bg, opacity);
-                            window.paint_quad(
-                                fill(area, dim(color(rgb)).opacity(alpha))
-                                    .corner_radii(shared_corners(area, bounds, corners)),
-                            );
-                        }
-                    }
-                    let mut rows = Vec::with_capacity(frame.lines.len());
-                    let mut drawn = Vec::new();
-                    for (row, cells) in frame.lines.iter().enumerate() {
-                        let (segments, backgrounds, sprites) = segments(cells, &look);
-                        drawn.extend(sprites.into_iter().map(|(col, c, fg)| (row, col, c, fg)));
-                        for (start, end, bg, selected) in backgrounds {
-                            let area = cell_bounds(start, row, end - start);
-                            if selected && selection.rounded {
-                                let corners = selection_corners(&frame, row, start, end, cell);
-                                window.paint_quad(fill(area, bg).corner_radii(corners));
-                            } else {
-                                window.paint_quad(fill(area, bg));
-                            }
-                            if selected && let Some(t) = shine {
-                                paint_shine(window, area, origin.x, selection_span, t, cell);
+                    let (rows, drawn) = window.paint_layer(bounds, |window| {
+                        for &(area, rgb, explicit) in &backgrounds {
+                            if explicit {
+                                let alpha = background_opacity(rgb, frame.bg, opacity);
+                                window.paint_quad(
+                                    fill(area, dim(color(rgb)).opacity(alpha))
+                                        .corner_radii(shared_corners(area, bounds, corners)),
+                                );
                             }
                         }
-                        rows.push(segments);
-                    }
-                    paint_images(Layer::BelowText, window);
-                    for (row, segments) in rows.into_iter().enumerate() {
-                        for segment in segments {
-                            let runs: Vec<TextRun> = segment
-                                .runs
-                                .iter()
-                                .map(|(len, style)| TextRun {
-                                    len: *len,
-                                    font: Font {
-                                        // Bold is heavier than the chosen weight.
-                                        weight: if style.bold {
-                                            FontWeight((terminal_font.weight.0 + 300.).min(900.))
-                                        } else {
-                                            terminal_font.weight
-                                        },
-                                        style: if style.italic {
-                                            FontStyle::Italic
-                                        } else {
-                                            FontStyle::Normal
-                                        },
-                                        ..terminal_font.clone()
-                                    },
-                                    color: style.fg,
-                                    background_color: None,
-                                    underline: style.underline.map(|wavy| UnderlineStyle {
-                                        thickness: px(1.),
-                                        color: Some(style.fg),
-                                        wavy,
-                                    }),
-                                    strikethrough: style.strike.then_some(StrikethroughStyle {
-                                        thickness: px(1.),
-                                        color: Some(style.fg),
-                                    }),
-                                })
-                                .collect();
-                            let force = segment.forced.map(|_| cell.width);
-                            let text: SharedString = segment.text.into();
-                            let mut line = window.text_system().shape_line(
-                                text.clone(),
-                                font_size,
-                                &runs,
-                                force,
-                            );
-                            let bounds = cell_bounds(segment.col, row, 1);
-                            if segment.fit_cell {
-                                if line.width > cell.width {
-                                    let fitted_size = font_size * (cell.width / line.width);
-                                    line = window.text_system().shape_line(
-                                        text,
-                                        fitted_size,
-                                        &runs,
-                                        None,
-                                    );
+                        let mut rows = Vec::with_capacity(frame.lines.len());
+                        let mut drawn = Vec::new();
+                        for (row, cells) in frame.lines.iter().enumerate() {
+                            let (segments, backgrounds, sprites) = segments(cells, &look);
+                            drawn.extend(sprites.into_iter().map(|(col, c, fg)| (row, col, c, fg)));
+                            for (start, end, bg, selected) in backgrounds {
+                                let area = cell_bounds(start, row, end - start);
+                                if selected && selection.rounded {
+                                    let corners = selection_corners(&frame, row, start, end, cell);
+                                    window.paint_quad(fill(area, bg).corner_radii(corners));
+                                } else {
+                                    window.paint_quad(fill(area, bg));
                                 }
-                                window.with_content_mask(
-                                    Some(gpui::ContentMask { bounds }),
-                                    |window| {
-                                        let _ = line.paint(
-                                            bounds.origin,
-                                            cell.height,
-                                            TextAlign::Left,
-                                            None,
-                                            window,
-                                            cx,
-                                        );
-                                    },
-                                );
-                            } else {
-                                let _ = line.paint(
-                                    bounds.origin,
-                                    cell.height,
-                                    TextAlign::Left,
-                                    None,
-                                    window,
-                                    cx,
-                                );
+                                if selected && let Some(t) = shine {
+                                    paint_shine(window, area, origin.x, selection_span, t, cell);
+                                }
                             }
+                            rows.push(segments);
                         }
-                    }
-                    let box_stroke = if drawn.iter().any(|(_, _, sprite, _)| sprite.is_box()) {
-                        let text = window.text_system();
-                        let font = text.resolve_font(&terminal_font);
-                        let thickness = cx
-                            .try_global::<super::fonts::TerminalFontMetrics>()
-                            .map_or(0., |metrics| metrics.underline_thickness(font, font_size));
-                        // Ghostty's light box stroke uses the font's underline thickness.
-                        let thickness = if thickness > 0. {
-                            thickness
-                        } else {
-                            f32::from(text.x_height(font, font_size)) * 0.15
-                        };
-                        (thickness * scale).ceil().max(1.)
-                    } else {
-                        1.
-                    };
-                    for (row, col, sprite, fg) in drawn {
-                        sprite.paint(cell_bounds(col, row, 1), box_stroke, fg, window);
-                    }
-                    paint_images(Layer::AboveText, window);
-                    for span in hover.into_iter().flat_map(|link| link.spans) {
-                        let range = span.columns;
-                        let area = cell_bounds(
-                            range.start,
-                            usize::from(span.row),
-                            range.end - range.start,
-                        );
-                        let stroke = px(1. / scale);
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(area.left(), area.bottom() - 2. * stroke),
-                                size(area.size.width, stroke),
-                            ),
-                            dim(color(frame.fg)),
-                        ));
-                    }
-                    // A cursor shader's trail, under the cursor it leads to.
-                    if let Some((trail, t)) = &trail {
-                        let color = frame
-                            .cursor
-                            .and_then(|c| c.color)
-                            .map(super::theme::color)
-                            .map(dim)
-                            .unwrap_or(cursor_color);
-                        crate::ui::cursor_trail::paint_trail(
-                            window,
-                            trail,
-                            *t,
-                            |spot| cell_bounds(spot.col, spot.row as usize, spot.width),
-                            color,
-                            accent,
-                        );
-                    }
-                    if let (Some(cursor), Some(shape), false) =
-                        (frame.cursor, cursor_shape, cursor_hidden)
-                    {
-                        let width = if cursor.wide { 2 } else { 1 };
-                        let area = cell_bounds(cursor.x, cursor.y as usize, width);
-                        let color = cursor
-                            .color
-                            .map(super::theme::color)
-                            .map(dim)
-                            .unwrap_or(cursor_color);
-                        match shape {
-                            CursorShape::Block => {
-                                window.paint_quad(fill(area, color));
-                                let text = frame.lines[cursor.y as usize]
-                                    .get(cursor.x as usize)
-                                    .map(|c| c.text.clone())
-                                    .unwrap_or_default();
-                                if !cursor.wide
-                                    && let Some(sprite) = super::sprites::Sprite::from_text(&text)
-                                {
-                                    sprite.paint(area, box_stroke, cursor_text, window);
-                                } else if !text.trim().is_empty() {
-                                    let run = TextRun {
-                                        len: text.len(),
-                                        font: terminal_font.clone(),
-                                        color: cursor_text,
+                        (rows, drawn)
+                    });
+                    paint_images(Layer::BelowText, window);
+                    let box_stroke = window.paint_layer(bounds, |window| {
+                        for (row, segments) in rows.into_iter().enumerate() {
+                            for segment in segments {
+                                let runs: Vec<TextRun> = segment
+                                    .runs
+                                    .iter()
+                                    .map(|(len, style)| TextRun {
+                                        len: *len,
+                                        font: Font {
+                                            // Bold is heavier than the chosen weight.
+                                            weight: if style.bold {
+                                                FontWeight(
+                                                    (terminal_font.weight.0 + 300.).min(900.),
+                                                )
+                                            } else {
+                                                terminal_font.weight
+                                            },
+                                            style: if style.italic {
+                                                FontStyle::Italic
+                                            } else {
+                                                FontStyle::Normal
+                                            },
+                                            ..terminal_font.clone()
+                                        },
+                                        color: style.fg,
                                         background_color: None,
-                                        underline: None,
-                                        strikethrough: None,
-                                    };
-                                    let line = window.text_system().shape_line(
-                                        text.into(),
-                                        font_size,
-                                        &[run],
-                                        Some(cell.width),
+                                        underline: style.underline.map(|wavy| UnderlineStyle {
+                                            thickness: px(1.),
+                                            color: Some(style.fg),
+                                            wavy,
+                                        }),
+                                        strikethrough: style.strike.then_some(StrikethroughStyle {
+                                            thickness: px(1.),
+                                            color: Some(style.fg),
+                                        }),
+                                    })
+                                    .collect();
+                                let force = segment.forced.map(|_| cell.width);
+                                let text: SharedString = segment.text.into();
+                                let mut line = window.text_system().shape_line(
+                                    text.clone(),
+                                    font_size,
+                                    &runs,
+                                    force,
+                                );
+                                let bounds = cell_bounds(segment.col, row, 1);
+                                if segment.fit_cell {
+                                    if line.width > cell.width {
+                                        let fitted_size = font_size * (cell.width / line.width);
+                                        line = window.text_system().shape_line(
+                                            text,
+                                            fitted_size,
+                                            &runs,
+                                            None,
+                                        );
+                                    }
+                                    window.with_content_mask(
+                                        Some(gpui::ContentMask { bounds }),
+                                        |window| {
+                                            let _ = line.paint(
+                                                bounds.origin,
+                                                cell.height,
+                                                TextAlign::Left,
+                                                None,
+                                                window,
+                                                cx,
+                                            );
+                                        },
                                     );
+                                } else {
                                     let _ = line.paint(
-                                        area.origin,
+                                        bounds.origin,
                                         cell.height,
                                         TextAlign::Left,
                                         None,
@@ -2184,71 +2095,180 @@ impl Render for TerminalPane {
                                     );
                                 }
                             }
-                            CursorShape::HollowBlock => {
-                                window.paint_quad(gpui::outline(
-                                    area,
-                                    color,
-                                    gpui::BorderStyle::Solid,
-                                ));
-                            }
-                            CursorShape::Bar => {
-                                window.paint_quad(fill(
-                                    Bounds::new(area.origin, size(px(2.), cell.height)),
-                                    color,
-                                ));
-                            }
-                            CursorShape::Underline => {
-                                let y = area.origin.y + cell.height - px(2.);
-                                window.paint_quad(fill(
-                                    Bounds::new(
-                                        point(area.origin.x, y),
-                                        size(area.size.width, px(2.)),
-                                    ),
-                                    color,
-                                ));
+                        }
+                        let box_stroke = if drawn.iter().any(|(_, _, sprite, _)| sprite.is_box()) {
+                            let text = window.text_system();
+                            let font = text.resolve_font(&terminal_font);
+                            let thickness = cx
+                                .try_global::<super::fonts::TerminalFontMetrics>()
+                                .map_or(0., |metrics| metrics.underline_thickness(font, font_size));
+                            // Ghostty's light box stroke uses the font's underline thickness.
+                            let thickness = if thickness > 0. {
+                                thickness
+                            } else {
+                                f32::from(text.x_height(font, font_size)) * 0.15
+                            };
+                            (thickness * scale).ceil().max(1.)
+                        } else {
+                            1.
+                        };
+                        for (row, col, sprite, fg) in drawn {
+                            sprite.paint(cell_bounds(col, row, 1), box_stroke, fg, window);
+                        }
+                        box_stroke
+                    });
+                    paint_images(Layer::AboveText, window);
+                    window.paint_layer(bounds, |window| {
+                        for span in hover.into_iter().flat_map(|link| link.spans) {
+                            let range = span.columns;
+                            let area = cell_bounds(
+                                range.start,
+                                usize::from(span.row),
+                                range.end - range.start,
+                            );
+                            let stroke = px(1. / scale);
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(area.left(), area.bottom() - 2. * stroke),
+                                    size(area.size.width, stroke),
+                                ),
+                                dim(color(frame.fg)),
+                            ));
+                        }
+                        // A cursor shader's trail, under the cursor it leads to.
+                        if let Some((trail, t)) = &trail {
+                            let color = frame
+                                .cursor
+                                .and_then(|c| c.color)
+                                .map(super::theme::color)
+                                .map(dim)
+                                .unwrap_or(cursor_color);
+                            crate::ui::cursor_trail::paint_trail(
+                                window,
+                                trail,
+                                *t,
+                                |spot| cell_bounds(spot.col, spot.row as usize, spot.width),
+                                color,
+                                accent,
+                            );
+                        }
+                    });
+                    window.paint_layer(bounds, |window| {
+                        if let (Some(cursor), Some(shape), false) =
+                            (frame.cursor, cursor_shape, cursor_hidden)
+                        {
+                            let width = if cursor.wide { 2 } else { 1 };
+                            let area = cell_bounds(cursor.x, cursor.y as usize, width);
+                            let color = cursor
+                                .color
+                                .map(super::theme::color)
+                                .map(dim)
+                                .unwrap_or(cursor_color);
+                            match shape {
+                                CursorShape::Block => {
+                                    window.paint_quad(fill(area, color));
+                                    let text = frame.lines[cursor.y as usize]
+                                        .get(cursor.x as usize)
+                                        .map(|c| c.text.clone())
+                                        .unwrap_or_default();
+                                    if !cursor.wide
+                                        && let Some(sprite) =
+                                            super::sprites::Sprite::from_text(&text)
+                                    {
+                                        sprite.paint(area, box_stroke, cursor_text, window);
+                                    } else if !text.trim().is_empty() {
+                                        let run = TextRun {
+                                            len: text.len(),
+                                            font: terminal_font.clone(),
+                                            color: cursor_text,
+                                            background_color: None,
+                                            underline: None,
+                                            strikethrough: None,
+                                        };
+                                        let line = window.text_system().shape_line(
+                                            text.into(),
+                                            font_size,
+                                            &[run],
+                                            Some(cell.width),
+                                        );
+                                        let _ = line.paint(
+                                            area.origin,
+                                            cell.height,
+                                            TextAlign::Left,
+                                            None,
+                                            window,
+                                            cx,
+                                        );
+                                    }
+                                }
+                                CursorShape::HollowBlock => {
+                                    window.paint_quad(gpui::outline(
+                                        area,
+                                        color,
+                                        gpui::BorderStyle::Solid,
+                                    ));
+                                }
+                                CursorShape::Bar => {
+                                    window.paint_quad(fill(
+                                        Bounds::new(area.origin, size(px(2.), cell.height)),
+                                        color,
+                                    ));
+                                }
+                                CursorShape::Underline => {
+                                    let y = area.origin.y + cell.height - px(2.);
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(area.origin.x, y),
+                                            size(area.size.width, px(2.)),
+                                        ),
+                                        color,
+                                    ));
+                                }
                             }
                         }
-                    }
+                    });
                     // What an input method is composing covers the cells from the cursor on,
                     // a wide character taking two, as the terminal will lay it out.
-                    if let (Some(text), Some(cursor)) = (preedit.clone(), frame.cursor) {
-                        use unicode_width::UnicodeWidthChar;
-                        let fg = dim(super::theme::color(frame.fg));
-                        let mut col = cursor.x;
-                        for c in text.chars() {
-                            let cells = c.width().unwrap_or(0).max(1) as u16;
-                            let area = cell_bounds(col, cursor.y as usize, cells);
-                            window.paint_quad(fill(area, background));
-                            let glyph = c.to_string();
-                            let run = TextRun {
-                                len: glyph.len(),
-                                font: terminal_font.clone(),
-                                color: fg,
-                                background_color: None,
-                                underline: Some(UnderlineStyle {
-                                    thickness: px(1.),
-                                    color: Some(fg),
-                                    wavy: false,
-                                }),
-                                strikethrough: None,
-                            };
-                            let line = window.text_system().shape_line(
-                                glyph.into(),
-                                font_size,
-                                &[run],
-                                Some(area.size.width),
-                            );
-                            let _ = line.paint(
-                                area.origin,
-                                cell.height,
-                                TextAlign::Left,
-                                None,
-                                window,
-                                cx,
-                            );
-                            col += cells;
+                    window.paint_layer(bounds, |window| {
+                        if let (Some(text), Some(cursor)) = (preedit.clone(), frame.cursor) {
+                            use unicode_width::UnicodeWidthChar;
+                            let fg = dim(super::theme::color(frame.fg));
+                            let mut col = cursor.x;
+                            for c in text.chars() {
+                                let cells = c.width().unwrap_or(0).max(1) as u16;
+                                let area = cell_bounds(col, cursor.y as usize, cells);
+                                window.paint_quad(fill(area, background));
+                                let glyph = c.to_string();
+                                let run = TextRun {
+                                    len: glyph.len(),
+                                    font: terminal_font.clone(),
+                                    color: fg,
+                                    background_color: None,
+                                    underline: Some(UnderlineStyle {
+                                        thickness: px(1.),
+                                        color: Some(fg),
+                                        wavy: false,
+                                    }),
+                                    strikethrough: None,
+                                };
+                                let line = window.text_system().shape_line(
+                                    glyph.into(),
+                                    font_size,
+                                    &[run],
+                                    Some(area.size.width),
+                                );
+                                let _ = line.paint(
+                                    area.origin,
+                                    cell.height,
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                                col += cells;
+                            }
                         }
-                    }
+                    });
                 });
             },
         )
