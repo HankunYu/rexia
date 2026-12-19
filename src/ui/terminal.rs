@@ -2583,8 +2583,12 @@ mod tests {
             (9., 19.)
         );
     }
+    fn row_mut(frame: &mut Frame, row: usize) -> &mut [crate::rex::stream::Cell] {
+        std::sync::Arc::get_mut(&mut frame.lines[row]).expect("an unshared row")
+    }
+
     fn frame_with(bgs: &[&[Option<u32>]], alternate: bool) -> Frame {
-        let lines: Vec<Vec<crate::rex::stream::Cell>> = bgs
+        let lines: Vec<std::sync::Arc<[crate::rex::stream::Cell]>> = bgs
             .iter()
             .map(|row| {
                 row.iter()
@@ -2594,7 +2598,8 @@ mod tests {
                         bg: *bg,
                         flags: 0,
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
+                    .into()
             })
             .collect();
         Frame {
@@ -2626,10 +2631,10 @@ mod tests {
         // Two selected rows: columns 2 to 5, then 0 to 3.
         let mut frame = frame_with(&[&[None; 6], &[None; 6]], false);
         for col in 2..6 {
-            frame.lines[0][col].flags = flags::SELECTED;
+            row_mut(&mut frame, 0)[col].flags = flags::SELECTED;
         }
         for col in 0..4 {
-            frame.lines[1][col].flags = flags::SELECTED;
+            row_mut(&mut frame, 1)[col].flags = flags::SELECTED;
         }
         let cell = CellSize {
             width: px(10.),
@@ -2870,8 +2875,8 @@ mod tests {
     #[test]
     fn background_plane_covers_each_pixel_once() {
         let mut frame = frame_with(&[&[None, None, None], &[None, None, None]], true);
-        frame.lines[0][0].bg = Some(0xff0000);
-        frame.lines[1][1].bg = Some(0x0000ff);
+        row_mut(&mut frame, 0)[0].bg = Some(0xff0000);
+        row_mut(&mut frame, 1)[1].bg = Some(0x0000ff);
         let bounds = Bounds::new(point(px(0.), px(0.)), size(px(80.), px(65.)));
         let cell = CellSize {
             width: px(10.),

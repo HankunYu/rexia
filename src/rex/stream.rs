@@ -6,7 +6,7 @@ use super::images::{self, ImageCache, Placement};
 use anyhow::{Context, Result, ensure};
 use ghostty_vt::{
     RenderState, Terminal,
-    render::{CellIterator, CursorVisualStyle, ImageIterator, RowIterator},
+    render::{CellIterator, CursorVisualStyle, Dirty, ImageIterator, RowId, RowIterator},
     screen::RowSemanticPrompt,
     search::Search,
     selection::{FormatOptions, SelectLineOptions, SelectWordOptions, Selection},
@@ -14,6 +14,7 @@ use ghostty_vt::{
     terminal::{Point, PointCoordinate, PointSpace, ScrollViewport},
 };
 use serde_json::Value;
+use std::{collections::HashMap, sync::Arc};
 
 /// The largest terminal a server may give rexia: far past any screen, but small enough
 /// that it can't make rexia hold billions of cells.
@@ -95,7 +96,8 @@ impl Scrollbar {
 pub struct Frame {
     pub cols: u16,
     pub rows: u16,
-    pub lines: Vec<Vec<Cell>>,
+    /// The viewport's rows; a row the terminal didn't change is shared with the last frame.
+    pub lines: Vec<Arc<[Cell]>>,
     /// Whether each viewport row continues a soft-wrapped row above it.
     pub wrap_continuations: Vec<bool>,
     /// The last viewport row wraps onto a row below the viewport.
@@ -231,6 +233,25 @@ pub struct TerminalState {
     local_theme: Option<TerminalTheme>,
     /// The cursor programs get until they choose one (and after they reset it).
     default_cursor: Option<CursorShape>,
+    /// The last frame's rows, for rows the terminal hasn't changed since.
+    last_rows: LastRows,
+}
+
+/// Rows of the last frame, by the terminal's identity for each, which stays with a row as
+/// it scrolls, and what else they were built from.
+#[derive(Default)]
+struct LastRows {
+    key: Option<RowKey>,
+    rows: HashMap<RowId, (Arc<[Cell]>, Vec<Hyperlink>)>,
+}
+
+/// Everything besides the terminal's own rows that a frame's rows are built from.
+#[derive(Clone, Copy, PartialEq)]
+struct RowKey {
+    cols: u16,
+    fg: u32,
+    bg: u32,
+    ansi: [u32; 16],
 }
 
 fn ghostty_cursor(shape: CursorShape) -> ghostty_vt::terminal::CursorStyle {
@@ -268,6 +289,7 @@ impl TerminalState {
             anchor: None,
             local_theme: None,
             default_cursor: None,
+            last_rows: LastRows::default(),
         })
     }
 
@@ -842,15 +864,46 @@ impl TerminalState {
             },
         };
 
+        // Rows the terminal didn't change are shared with the last frame, unless something
+        // drawn over them changed too. Search matches are marked here, so a search
+        // rebuilds every row.
+        let key = RowKey {
+            cols: frame.cols,
+            fg,
+            bg,
+            ansi,
+        };
+        let last = std::mem::take(&mut self.last_rows);
+        let reusable =
+            search_state.is_none() && last.key == Some(key) && snapshot.dirty()? != Dirty::Full;
+        let mut built = HashMap::new();
         let mut rows = self.rows.update(&snapshot)?;
         let mut y: u32 = 0;
         while let Some(row) = rows.next() {
+            let id = row.id()?;
             let grid = terminal.grid_ref(Point::Viewport(PointCoordinate { x: 0, y }))?;
             let grid_row = grid.row()?;
             frame
                 .wrap_continuations
                 .push(grid_row.is_wrap_continuation()?);
             frame.last_row_wrapped = grid_row.is_wrapped()?;
+            if reusable
+                && !id.is_none()
+                && !row.dirty()?
+                && let Some((line, links)) = last.rows.get(&id)
+            {
+                frame.lines.push(line.clone());
+                frame
+                    .hyperlinks
+                    .extend(links.iter().cloned().map(|link| Hyperlink {
+                        row: y as u16,
+                        ..link
+                    }));
+                built.insert(id, (line.clone(), links.clone()));
+                y += 1;
+                continue;
+            }
+            let links_from = frame.hyperlinks.len();
             let selected = row.selection()?;
             let mut cells = self.cells.update(row)?;
             let mut line = Vec::with_capacity(frame.cols as usize);
@@ -942,9 +995,17 @@ impl TerminalState {
                 });
                 x += 1;
             }
+            let line: Arc<[Cell]> = line.into();
+            if !id.is_none() {
+                built.insert(id, (line.clone(), frame.hyperlinks[links_from..].to_vec()));
+            }
             frame.lines.push(line);
             y += 1;
         }
+        self.last_rows = LastRows {
+            key: Some(key),
+            rows: built,
+        };
         frame.images = self
             .image_cache
             .placements(&snapshot, &mut self.image_list, terminal)
@@ -981,6 +1042,41 @@ mod tests {
         let mut state = TerminalState::new(42).unwrap();
         state.feed(&snapshot).unwrap();
         state
+    }
+
+    #[test]
+    fn unchanged_rows_are_shared_with_the_last_frame() {
+        let mut state = stream_from(b"one\r\ntwo\r\nthree\r\n", 12, 4);
+        let first = state.frame().unwrap().unwrap();
+        // Rewrite the second row and put the cursor back where it was.
+        state.feed(b"\x1b[2;1Hdos\x1b[4;1H").unwrap();
+        let second = state.frame().unwrap().unwrap();
+        let shared: Vec<bool> = (0..3)
+            .map(|row| Arc::ptr_eq(&first.lines[row], &second.lines[row]))
+            .collect();
+        assert_eq!(shared, [true, false, true]);
+        assert_eq!(second.line_text(1).trim_end(), "dos");
+        // Selecting changes rows the terminal itself didn't write.
+        state.select_all().unwrap();
+        let selected = state.frame().unwrap().unwrap();
+        assert!(selected.lines[0][0].has(flags::SELECTED));
+        // A search marks matches on every row.
+        state.search(Some("t")).unwrap();
+        let searched = state.frame().unwrap().unwrap();
+        assert!(!Arc::ptr_eq(&selected.lines[0], &searched.lines[0]));
+    }
+
+    #[test]
+    fn rows_that_scroll_keep_their_text() {
+        let mut state = stream_from(b"one\r\ntwo\r\nthree\r\nfour", 12, 4);
+        let first = state.frame().unwrap().unwrap();
+        state.feed(b"\r\nfive").unwrap();
+        let second = state.frame().unwrap().unwrap();
+        let text: Vec<String> = (0..4)
+            .map(|row| second.line_text(row).trim_end().to_owned())
+            .collect();
+        assert_eq!(text, ["two", "three", "four", "five"]);
+        assert_eq!(first.line_text(1).trim_end(), "two");
     }
 
     #[test]
@@ -1464,7 +1560,7 @@ mod tests {
         let highlighted = frame
             .lines
             .iter()
-            .flatten()
+            .flat_map(|line| line.iter())
             .filter(|c| c.has(flags::MATCH) || c.has(flags::CURRENT_MATCH))
             .count();
         assert_eq!(highlighted, 15);

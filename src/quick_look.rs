@@ -497,7 +497,7 @@ mod tests {
                 columns: label_start..line.len() as u16,
                 uri: "https://b.test".into(),
             }],
-            lines: vec![line],
+            lines: vec![line.into()],
             ..Default::default()
         };
         let links = visible_links(&frame);
