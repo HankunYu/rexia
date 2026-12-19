@@ -121,6 +121,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "Animate status in background windows",
     ),
     (
+        "interface.limit_background_redraws",
+        "background-redraws",
+        "Redraw background windows less often",
+    ),
+    (
         "interface.quick_switcher",
         "quick-switcher",
         "New quick switcher",

@@ -20,8 +20,10 @@ const HOP: f32 = 0.12;
 /// Time between frames during a hop in the focused window, and in one in the background.
 const ACTIVE_HOP_FRAME: Duration = Duration::from_millis(50);
 const BACKGROUND_HOP_FRAME: Duration = Duration::from_millis(100);
-/// How long a dot step waits for a frame the window draws anyway before drawing its own.
-const SHARE: Duration = Duration::from_millis(50);
+/// How long a dot step waits for a frame the window draws anyway before drawing its own:
+/// longer in the background, where terminals redraw four times a second.
+const ACTIVE_SHARE: Duration = Duration::from_millis(100);
+const BACKGROUND_SHARE: Duration = Duration::from_millis(250);
 
 /// Which moving marks a frame drew.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -123,7 +125,12 @@ impl StatusClock {
         if drawn.dots {
             let step = WORKING_DOTS_PERIOD / DOT_STEPS;
             let boundary = step * (dot_step(now) + 1);
-            next = next.min(boundary - now + SHARE);
+            let share = if active {
+                ACTIVE_SHARE
+            } else {
+                BACKGROUND_SHARE
+            };
+            next = next.min(boundary - now + share);
         }
         if drawn.hop {
             next = next.min(if hopping(now) {
@@ -262,7 +269,10 @@ mod tests {
         assert!(StatusClock::needs_frame(DOTS, ms(290), ms(310)));
         // A frame drawn for other reasons after the step began already shows it.
         assert!(!StatusClock::needs_frame(DOTS, ms(320), ms(350)));
-        assert_eq!(StatusClock::next_tick(DOTS, ms(100), true), ms(250));
+        // The next step begins at 300 ms; it waits a little longer for a shared frame in
+        // the background.
+        assert_eq!(StatusClock::next_tick(DOTS, ms(100), true), ms(300));
+        assert_eq!(StatusClock::next_tick(DOTS, ms(100), false), ms(450));
     }
 
     #[test]

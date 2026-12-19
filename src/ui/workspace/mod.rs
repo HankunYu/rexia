@@ -202,6 +202,11 @@ pub struct Workspace {
     panes: HashMap<String, Entity<TerminalPane>>,
     /// What the workspace last saw of each pane's frame.
     pane_chrome: HashMap<String, FrameChrome>,
+    /// Panes with new frames held back while the window is in the background, when they
+    /// were last shown, and the timer that shows them.
+    held_frames: HashSet<String>,
+    frames_shown: Option<Instant>,
+    frame_flush: Option<Task<()>>,
     font: TerminalFont,
     focus: FocusHandle,
     /// The pane area in window coordinates, from the last paint.
@@ -476,6 +481,9 @@ impl Workspace {
             active,
             panes: HashMap::new(),
             pane_chrome: HashMap::new(),
+            held_frames: HashSet::new(),
+            frames_shown: None,
+            frame_flush: None,
             focus: cx.focus_handle(),
             area: Bounds::default(),
             notice_area: None,
@@ -909,9 +917,34 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Redraw the panes whose terminals drew. A window in the background shows them at
+    /// most every [`BACKGROUND_REDRAW`] while Redraw background windows less often is on.
+    fn sync_frames(&mut self, blocks: HashSet<String>, cx: &mut Context<Self>) {
+        if self.window_active || !self.settings.interface.limit_background_redraws {
+            self.show_frames(blocks, cx);
+            return;
+        }
+        self.held_frames.extend(blocks);
+        if self.frame_flush.is_some() {
+            return;
+        }
+        let wait = self.frames_shown.map_or(Duration::ZERO, |shown| {
+            BACKGROUND_REDRAW.saturating_sub(shown.elapsed())
+        });
+        self.frame_flush = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |ws, cx| {
+                ws.frame_flush = None;
+                let held = std::mem::take(&mut ws.held_frames);
+                ws.show_frames(held, cx);
+            });
+        }));
+    }
+
     /// Redraw the panes whose terminals drew, and the workspace only when what it shows of
     /// them changed.
-    fn sync_frames(&mut self, blocks: HashSet<String>, cx: &mut Context<Self>) {
+    fn show_frames(&mut self, blocks: HashSet<String>, cx: &mut Context<Self>) {
+        self.frames_shown = Some(Instant::now());
         let mut chrome_changed = false;
         for block in blocks {
             let Some(pane) = self.panes.get(&block) else {
@@ -2599,6 +2632,12 @@ impl Render for Workspace {
             .detach();
         }
         self.window_active = window.is_window_active();
+        // A window coming to the front shows what it held back at once.
+        if self.window_active && !self.held_frames.is_empty() {
+            self.frame_flush = None;
+            let held = std::mem::take(&mut self.held_frames);
+            self.show_frames(held, cx);
+        }
         if self.status_motion(cx).moving() {
             self.keep_status_moving(cx);
         }
@@ -2965,6 +3004,9 @@ impl Render for Workspace {
             .children(self.render_focus_trail(window, &theme, cx))
     }
 }
+
+/// The shortest time between terminal redraws in a window in the background.
+const BACKGROUND_REDRAW: Duration = Duration::from_millis(250);
 
 /// How long a notice stays up: about three seconds as in Rex, plus reading time for
 /// longer messages.
