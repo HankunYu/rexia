@@ -16,6 +16,9 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Settings › Interface › Animation › Animate status in background windows. Turn
   it off to keep working dots and waiting marks still while the window is in
   the background.
+- Settings › Interface › Animation › Redraw background windows less often, on
+  by default: terminals in a window in the background update up to four times
+  a second.
 
 ### Changed
 
@@ -33,11 +36,12 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Rexia no longer keeps a CPU core busy while a program shows working dots or
   waits for input. Status marks redrew the whole window on every display
-  frame, terminals included. Terminals now redraw only when they change, and
-  status marks move at up to 30 frames a second, or 10 in a background window.
-- A busy terminal uses less CPU. Its output redraws that pane, not the whole
-  window, and box drawing, braille and block characters cost far less to
-  draw.
+  frame, terminals included. Terminals now redraw only when they change, the
+  working dots step through their cycle instead of fading, and status marks
+  draw in frames the window draws anyway where they can.
+- A busy terminal uses far less CPU. Its output redraws only the rows it
+  changed, not the whole pane or window, and box drawing, braille and block
+  characters cost far less to draw.
 
 ## [0.7.1] - 2026-12-14
 
