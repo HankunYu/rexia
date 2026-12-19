@@ -15,14 +15,16 @@ use crate::rex::{
 use crate::settings::{PaddingFill, SelectionColor};
 use gpui::RenderImage;
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Corners, FocusHandle, Focusable, Font, FontStyle,
-    FontWeight, Hsla, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, SharedString, StrikethroughStyle,
-    TextAlign, TextRun, TouchPhase, UnderlineStyle, Window, canvas, div, fill, font, point,
-    prelude::*, px, size,
+    App, Bounds, ClipboardItem, Context, Corners, Entity, FocusHandle, Focusable, Font, FontWeight,
+    Hsla, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, ScrollDelta, ScrollEvent, SharedString, TextAlign, TextRun, TouchPhase,
+    UnderlineStyle, Window, canvas, div, fill, font, point, prelude::*, px, size,
 };
+use row::{BAND, BandContent, RowBand, RowText};
 use serde_json::json;
 use std::{collections::HashMap, sync::Arc};
+
+mod row;
 
 gpui::actions!(
     terminal,
@@ -372,42 +374,6 @@ fn selection_columns(frame: &Frame) -> Option<(u16, u16)> {
     span
 }
 
-/// Whether the cell at `row`, `col` is selected.
-fn selected_at(frame: &Frame, row: isize, col: u16) -> bool {
-    usize::try_from(row)
-        .ok()
-        .and_then(|r| frame.lines.get(r))
-        .and_then(|cells| cells.get(usize::from(col)))
-        .is_some_and(|cell| cell.has(flags::SELECTED))
-}
-
-/// Rounded corners for a selected run: only the selection's outer corners round, so
-/// rows that touch stay joined.
-fn selection_corners(
-    frame: &Frame,
-    row: usize,
-    start: u16,
-    end: u16,
-    cell: CellSize,
-) -> gpui::Corners<Pixels> {
-    let radius = (cell.height * 0.3).min(px(6.));
-    let row = row as isize;
-    let last = end.saturating_sub(1);
-    let open = |r: isize, c: u16| {
-        if selected_at(frame, r, c) {
-            px(0.)
-        } else {
-            radius
-        }
-    };
-    gpui::Corners {
-        top_left: open(row - 1, start),
-        top_right: open(row - 1, last),
-        bottom_left: open(row + 1, start),
-        bottom_right: open(row + 1, last),
-    }
-}
-
 /// The copy shine over one selected run: a light band sweeping left to right across the
 /// whole selection at progress `t`, clipped to the run. `grid_left` is the grid's left edge.
 fn paint_shine(
@@ -541,6 +507,9 @@ pub struct TerminalPane {
     /// Text an input method is composing, shown at the cursor until it's committed.
     preedit: Option<String>,
     _blink_timer: gpui::Task<()>,
+    /// Cached views of the grid's rows in bands, so an update repaints only the bands
+    /// whose rows changed.
+    bands: Vec<Entity<RowBand>>,
 }
 
 impl TerminalPane {
@@ -617,6 +586,7 @@ impl TerminalPane {
             hold_until: std::time::Instant::now(),
             drawn_cursor: None,
             preedit: None,
+            bands: Vec::new(),
             _blink_timer: cx.spawn(async move |this, cx| {
                 loop {
                     let Ok(interval) = this.read_with(cx, |pane, _| {
@@ -909,6 +879,57 @@ impl TerminalPane {
     pub fn cursor_state(&self) -> Option<(CursorShape, bool, bool)> {
         self.drawn_cursor
             .map(|shape| (shape, self.blinking, self.blink_on || !self.blinking))
+    }
+
+    /// `frame`'s rows as cached bands, each told what it draws now.
+    #[allow(clippy::too_many_arguments)]
+    fn band_views(
+        &mut self,
+        frame: &Frame,
+        look: Look,
+        font: &Font,
+        font_size: Pixels,
+        cell: CellSize,
+        shine: Option<(f32, Option<(u16, u16)>)>,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let count = frame.lines.len().div_ceil(BAND);
+        self.bands
+            .resize_with(count, || cx.new(|_| RowBand::default()));
+        let rounded = self.selection.rounded;
+        let row = |index: usize| frame.lines.get(index).cloned();
+        frame
+            .lines
+            .chunks(BAND)
+            .zip(&self.bands)
+            .enumerate()
+            .map(|(band, (rows, view))| {
+                let first = band * BAND;
+                let selected = frame.has_selection
+                    && rows
+                        .iter()
+                        .any(|cells| cells.iter().any(|c| c.has(flags::SELECTED)));
+                let neighbors = if selected && rounded {
+                    [first.checked_sub(1).and_then(row), row(first + rows.len())]
+                } else {
+                    [None, None]
+                };
+                let content = BandContent {
+                    rows: rows.to_vec(),
+                    neighbors,
+                    look,
+                    font: font.clone(),
+                    font_size,
+                    cell,
+                    rounded,
+                    shine: shine.filter(|_| selected),
+                };
+                view.update(cx, |view, cx| view.set(content, cx));
+                view.clone()
+                    .cached(gpui::StyleRefinement::default().size_full())
+                    .into_any_element()
+            })
+            .collect()
     }
 
     pub fn set_font(&mut self, font: TerminalFont, cx: &mut Context<Self>) {
@@ -1628,7 +1649,7 @@ struct Segment {
     fit_cell: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Palette {
     selection_bg: Hsla,
     /// The text color inside a selection; `None` keeps the program's colors.
@@ -1646,6 +1667,7 @@ pub struct TextColors {
 }
 
 /// What a frame's text draws with: its styles, and colors corrected as chosen.
+#[derive(Clone, Copy, PartialEq)]
 struct Look {
     palette: Palette,
     bold: bool,
@@ -1897,25 +1919,64 @@ impl Render for TerminalPane {
         let focus_handle = self.focus.clone();
         let images = self.image_textures(frame.as_deref(), window);
         let pointer_over_grid = self.pointer_over_grid;
+        // Without images, which sit between rows' backgrounds and text, each row is a
+        // cached view that repaints only when it changes.
+        let mut band_views = match &frame {
+            Some(frame) if images.is_empty() => {
+                let look = Look {
+                    palette,
+                    bold,
+                    italic,
+                    colors,
+                    default_fg: frame.fg,
+                    default_bg: frame.bg,
+                    ansi: frame.ansi,
+                    dimmed,
+                };
+                let shine = shine.map(|t| (t, selection_span));
+                self.band_views(frame, look, &terminal_font, font_size, cell, shine, cx)
+            }
+            _ => Vec::new(),
+        };
+        let grid_size = frame.as_ref().map(|f| (f.cols, f.rows)).unwrap_or_default();
 
         let grid = canvas(
             {
                 let entity = entity.clone();
                 move |bounds, window, cx| {
                     let scale = window.scale_factor();
+                    // Where paint puts the grid: on a device pixel.
+                    let snap = |v: Pixels| px((f32::from(v) * scale).round() / scale);
                     entity.update(cx, |pane, _| {
                         let rows = pane.frame().map(|f| f.rows);
                         let at = bounds.origin
                             + padding
                             + point(px(0.), anchor_shift(anchor, bounds, padding, cell, rows));
-                        // Where paint puts the grid: on a device pixel.
-                        let snap = |v: Pixels| px((f32::from(v) * scale).round() / scale);
                         pane.origin = point(snap(at.x), snap(at.y + scroll_shift));
                         pane.fit(bounds, cell);
                     });
+                    let (cols, rows) = grid_size;
+                    let shift = anchor_shift(anchor, bounds, padding, cell, Some(rows));
+                    let at = bounds.origin + padding + point(px(0.), scroll_shift + shift);
+                    let at = point(snap(at.x), snap(at.y));
+                    for (band, view) in band_views.iter_mut().enumerate() {
+                        let first = band * BAND;
+                        let count = usize::from(rows).saturating_sub(first).min(BAND);
+                        let band_size = size(
+                            gpui::AvailableSpace::Definite(cell.width * f32::from(cols)),
+                            gpui::AvailableSpace::Definite(cell.height * count as f32),
+                        );
+                        view.layout_as_root(band_size, window, cx);
+                        view.prepaint_at(
+                            point(at.x, at.y + cell.height * first as f32),
+                            window,
+                            cx,
+                        );
+                    }
+                    band_views
                 }
             },
-            move |bounds, (), window, cx| {
+            move |bounds, mut band_views, window, cx| {
                 if copy_position.is_none() {
                     window.handle_input(
                         &focus_handle,
@@ -2013,7 +2074,7 @@ impl Render for TerminalPane {
                         }
                     });
                     paint_images(Layer::BelowBackground, window);
-                    let (rows, drawn) = window.paint_layer(bounds, |window| {
+                    window.paint_layer(bounds, |window| {
                         for &(area, rgb, explicit) in &backgrounds {
                             if explicit {
                                 let alpha = background_opacity(rgb, frame.bg, opacity);
@@ -2023,130 +2084,54 @@ impl Render for TerminalPane {
                                 );
                             }
                         }
-                        let mut rows = Vec::with_capacity(frame.lines.len());
-                        let mut drawn = Vec::new();
-                        for (row, cells) in frame.lines.iter().enumerate() {
-                            let (segments, backgrounds, sprites) = segments(cells, &look);
-                            drawn.extend(sprites.into_iter().map(|(col, c, fg)| (row, col, c, fg)));
-                            for (start, end, bg, selected) in backgrounds {
-                                let area = cell_bounds(start, row, end - start);
-                                if selected && selection.rounded {
-                                    let corners = selection_corners(&frame, row, start, end, cell);
-                                    window.paint_quad(fill(area, bg).corner_radii(corners));
-                                } else {
-                                    window.paint_quad(fill(area, bg));
-                                }
-                                if selected && let Some(t) = shine {
-                                    paint_shine(window, area, origin.x, selection_span, t, cell);
-                                }
-                            }
-                            rows.push(segments);
-                        }
-                        (rows, drawn)
                     });
-                    paint_images(Layer::BelowText, window);
-                    let box_stroke = window.paint_layer(bounds, |window| {
-                        for (row, segments) in rows.into_iter().enumerate() {
-                            for segment in segments {
-                                let runs: Vec<TextRun> = segment
-                                    .runs
-                                    .iter()
-                                    .map(|(len, style)| TextRun {
-                                        len: *len,
-                                        font: Font {
-                                            // Bold is heavier than the chosen weight.
-                                            weight: if style.bold {
-                                                FontWeight(
-                                                    (terminal_font.weight.0 + 300.).min(900.),
-                                                )
-                                            } else {
-                                                terminal_font.weight
-                                            },
-                                            style: if style.italic {
-                                                FontStyle::Italic
-                                            } else {
-                                                FontStyle::Normal
-                                            },
-                                            ..terminal_font.clone()
-                                        },
-                                        color: style.fg,
-                                        background_color: None,
-                                        underline: style.underline.map(|wavy| UnderlineStyle {
-                                            thickness: px(1.),
-                                            color: Some(style.fg),
-                                            wavy,
-                                        }),
-                                        strikethrough: style.strike.then_some(StrikethroughStyle {
-                                            thickness: px(1.),
-                                            color: Some(style.fg),
-                                        }),
-                                    })
-                                    .collect();
-                                let force = segment.forced.map(|_| cell.width);
-                                let text: SharedString = segment.text.into();
-                                let mut line = window.text_system().shape_line(
-                                    text.clone(),
-                                    font_size,
-                                    &runs,
-                                    force,
+                    if band_views.is_empty() {
+                        // With images, every row's backgrounds go under them and every
+                        // row's text over the ones below text.
+                        let draws: Vec<_> = frame
+                            .lines
+                            .iter()
+                            .map(|cells| segments(cells, &look))
+                            .collect();
+                        let row_at = |row: usize| cell_bounds(0, row, 1).origin;
+                        window.paint_layer(bounds, |window| {
+                            for (index, (_, backgrounds, _)) in draws.iter().enumerate() {
+                                let rows = [
+                                    index.checked_sub(1).and_then(|i| frame.lines.get(i)),
+                                    frame.lines.get(index),
+                                    frame.lines.get(index + 1),
+                                ]
+                                .map(|row| row.map(|cells| &**cells));
+                                row::paint_backgrounds(
+                                    window,
+                                    row_at(index),
+                                    backgrounds,
+                                    rows,
+                                    cell,
+                                    selection.rounded,
+                                    shine.map(|t| (t, selection_span)),
                                 );
-                                let bounds = cell_bounds(segment.col, row, 1);
-                                if segment.fit_cell {
-                                    if line.width > cell.width {
-                                        let fitted_size = font_size * (cell.width / line.width);
-                                        line = window.text_system().shape_line(
-                                            text,
-                                            fitted_size,
-                                            &runs,
-                                            None,
-                                        );
-                                    }
-                                    window.with_content_mask(
-                                        Some(gpui::ContentMask { bounds }),
-                                        |window| {
-                                            let _ = line.paint(
-                                                bounds.origin,
-                                                cell.height,
-                                                TextAlign::Left,
-                                                None,
-                                                window,
-                                                cx,
-                                            );
-                                        },
-                                    );
-                                } else {
-                                    let _ = line.paint(
-                                        bounds.origin,
-                                        cell.height,
-                                        TextAlign::Left,
-                                        None,
-                                        window,
-                                        cx,
-                                    );
-                                }
                             }
+                        });
+                        paint_images(Layer::BelowText, window);
+                        window.paint_layer(bounds, |window| {
+                            let stroke = row::box_stroke(window, cx, &terminal_font, font_size);
+                            for (index, (segments, _, sprites)) in draws.into_iter().enumerate() {
+                                let text = RowText {
+                                    segments,
+                                    sprites,
+                                    font: &terminal_font,
+                                    font_size,
+                                    cell,
+                                };
+                                text.paint(window, cx, row_at(index), Some(stroke));
+                            }
+                        });
+                    } else {
+                        for band in &mut band_views {
+                            band.paint(window, cx);
                         }
-                        let box_stroke = if drawn.iter().any(|(_, _, sprite, _)| sprite.is_box()) {
-                            let text = window.text_system();
-                            let font = text.resolve_font(&terminal_font);
-                            let thickness = cx
-                                .try_global::<super::fonts::TerminalFontMetrics>()
-                                .map_or(0., |metrics| metrics.underline_thickness(font, font_size));
-                            // Ghostty's light box stroke uses the font's underline thickness.
-                            let thickness = if thickness > 0. {
-                                thickness
-                            } else {
-                                f32::from(text.x_height(font, font_size)) * 0.15
-                            };
-                            (thickness * scale).ceil().max(1.)
-                        } else {
-                            1.
-                        };
-                        for (row, col, sprite, fg) in drawn {
-                            sprite.paint(cell_bounds(col, row, 1), box_stroke, fg, window);
-                        }
-                        box_stroke
-                    });
+                    }
                     paint_images(Layer::AboveText, window);
                     window.paint_layer(bounds, |window| {
                         for span in hover.into_iter().flat_map(|link| link.spans) {
@@ -2205,7 +2190,9 @@ impl Render for TerminalPane {
                                         && let Some(sprite) =
                                             super::sprites::Sprite::from_text(&text)
                                     {
-                                        sprite.paint(area, box_stroke, cursor_text, window);
+                                        let stroke =
+                                            row::box_stroke(window, cx, &terminal_font, font_size);
+                                        sprite.paint(area, stroke, cursor_text, window);
                                     } else if !text.trim().is_empty() {
                                         let run = TextRun {
                                             len: text.len(),
@@ -2671,7 +2658,11 @@ mod tests {
             height: px(20.),
         };
         assert_eq!(selection_columns(&frame), Some((0, 6)));
-        let top = selection_corners(&frame, 0, 2, 6, cell);
+        let rows = |row: usize| {
+            [row.checked_sub(1), Some(row), Some(row + 1)]
+                .map(|r| r.and_then(|r| frame.lines.get(r)).map(|cells| &**cells))
+        };
+        let top = row::selection_corners(rows(0), 2, 6, cell);
         // The first row's bottom-left sits over selected text, so it stays square.
         assert_eq!(
             (
@@ -2682,7 +2673,7 @@ mod tests {
             ),
             (px(6.), px(6.), px(0.), px(6.))
         );
-        let bottom = selection_corners(&frame, 1, 0, 4, cell);
+        let bottom = row::selection_corners(rows(1), 0, 4, cell);
         assert_eq!(
             (
                 bottom.top_left,

@@ -1578,12 +1578,9 @@ impl Workspace {
                             d.bg(theme.background.opacity(opacity))
                         })
                         .child(match &terminal {
-                            // A pane redraws only when it's notified or moves, not whenever
-                            // the workspace does.
-                            Some(terminal) => terminal
-                                .clone()
-                                .cached(gpui::StyleRefinement::default().size_full())
-                                .into_any_element(),
+                            // Not cached: its row bands are. A cached view that redraws
+                            // repaints everything inside it, cached views included.
+                            Some(terminal) => terminal.clone().into_any_element(),
                             None => self.render_onboarding(&session, &pane.block_id, theme, cx),
                         }),
                 );
