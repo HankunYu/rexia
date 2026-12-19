@@ -10,8 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// One cycle of the working dots: each lights in turn, then all rest for a beat.
+/// One cycle of the working dots: each lights in turn, then all rest for a beat. A window in
+/// the background steps them half as often.
 const WORKING_DOTS_PERIOD: Duration = Duration::from_millis(1200);
+const BACKGROUND_DOTS_PERIOD: Duration = Duration::from_millis(2400);
 const DOT_STEPS: u32 = 4;
 /// How often a program waiting on the user hops.
 const ATTENTION_HOP_PERIOD: Duration = Duration::from_millis(2400);
@@ -21,9 +23,9 @@ const HOP: f32 = 0.12;
 const ACTIVE_HOP_FRAME: Duration = Duration::from_millis(50);
 const BACKGROUND_HOP_FRAME: Duration = Duration::from_millis(100);
 /// How long a dot step waits for a frame the window draws anyway before drawing its own:
-/// longer in the background, where terminals redraw four times a second.
+/// longer in the background, where terminals redraw three times a second.
 const ACTIVE_SHARE: Duration = Duration::from_millis(100);
-const BACKGROUND_SHARE: Duration = Duration::from_millis(250);
+const BACKGROUND_SHARE: Duration = Duration::from_millis(333);
 
 /// Which moving marks a frame drew.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -37,6 +39,7 @@ struct Drawn {
 #[derive(Clone)]
 pub struct StatusMotion {
     elapsed: Option<Duration>,
+    active: bool,
     drawn: Rc<Cell<Drawn>>,
 }
 
@@ -44,6 +47,7 @@ impl StatusMotion {
     pub fn still() -> Self {
         Self {
             elapsed: None,
+            active: true,
             drawn: Rc::default(),
         }
     }
@@ -54,7 +58,7 @@ impl StatusMotion {
 
     /// The opacity of working dot `index` now; none while marks stand still.
     pub fn dot_opacity(&self, index: usize) -> Option<f32> {
-        let step = dot_step(self.elapsed?) % DOT_STEPS;
+        let step = dot_step(self.elapsed?, self.active) % DOT_STEPS;
         self.drawn.set(Drawn {
             dots: true,
             ..self.drawn.get()
@@ -116,9 +120,17 @@ fn hop_frame(active: bool) -> Duration {
     }
 }
 
-fn dot_step(elapsed: Duration) -> u32 {
-    let step = WORKING_DOTS_PERIOD / DOT_STEPS;
-    (elapsed.as_nanos() / step.as_nanos()) as u32
+fn dot_length(active: bool) -> Duration {
+    let period = if active {
+        WORKING_DOTS_PERIOD
+    } else {
+        BACKGROUND_DOTS_PERIOD
+    };
+    period / DOT_STEPS
+}
+
+fn dot_step(elapsed: Duration, active: bool) -> u32 {
+    (elapsed.as_nanos() / dot_length(active).as_nanos()) as u32
 }
 
 /// Whether a hop is in the air at `elapsed`.
@@ -133,11 +145,12 @@ impl StatusClock {
     }
 
     /// Whether the sidebar's marks look different now than when it last drew.
-    pub fn sidebar_due(&self) -> bool {
+    pub fn sidebar_due(&self, active: bool) -> bool {
         Self::needs_frame(
             self.sidebar.drawn.get(),
             self.sidebar.rendered.get(),
             self.epoch.elapsed(),
+            active,
         )
     }
 
@@ -150,7 +163,7 @@ impl StatusClock {
         }
         let needs = regions
             .iter()
-            .any(|&(drawn, rendered)| Self::needs_frame(drawn, rendered, now));
+            .any(|&(drawn, rendered)| Self::needs_frame(drawn, rendered, now, active));
         let next = regions
             .iter()
             .filter(|(drawn, _)| *drawn != Drawn::default())
@@ -161,8 +174,8 @@ impl StatusClock {
     }
 
     /// Whether marks drawn at `rendered` look different at `now`.
-    fn needs_frame(drawn: Drawn, rendered: Duration, now: Duration) -> bool {
-        (drawn.dots && dot_step(now) != dot_step(rendered))
+    fn needs_frame(drawn: Drawn, rendered: Duration, now: Duration, active: bool) -> bool {
+        (drawn.dots && dot_step(now, active) != dot_step(rendered, active))
             || (drawn.hop && (hopping(now) || hopping(rendered)))
     }
 
@@ -170,8 +183,7 @@ impl StatusClock {
     fn next_tick(drawn: Drawn, now: Duration, active: bool) -> Duration {
         let mut next = Duration::MAX;
         if drawn.dots {
-            let step = WORKING_DOTS_PERIOD / DOT_STEPS;
-            let boundary = step * (dot_step(now) + 1);
+            let boundary = dot_length(active) * (dot_step(now, active) + 1);
             let share = if active {
                 ACTIVE_SHARE
             } else {
@@ -210,6 +222,7 @@ impl Workspace {
         };
         StatusMotion {
             elapsed: moving.then(|| region.rendered.get()),
+            active: self.window_active,
             drawn: region.drawn.clone(),
         }
     }
@@ -289,6 +302,7 @@ mod tests {
     fn working_dots_light_in_turn_then_rest() {
         let motion = |at| StatusMotion {
             elapsed: Some(ms(at)),
+            active: true,
             drawn: Rc::default(),
         };
         let lit = |at| {
@@ -316,19 +330,21 @@ mod tests {
     #[test]
     fn dots_draw_once_a_step_and_share_frames() {
         // Within a step nothing changes; past its end a frame is due.
-        assert!(!StatusClock::needs_frame(DOTS, ms(10), ms(290)));
-        assert!(StatusClock::needs_frame(DOTS, ms(290), ms(310)));
+        assert!(!StatusClock::needs_frame(DOTS, ms(10), ms(290), true));
+        assert!(StatusClock::needs_frame(DOTS, ms(290), ms(310), true));
         // A frame drawn for other reasons after the step began already shows it.
-        assert!(!StatusClock::needs_frame(DOTS, ms(320), ms(350)));
+        assert!(!StatusClock::needs_frame(DOTS, ms(320), ms(350), true));
         // The next step begins at 300 ms; it waits a little longer for a shared frame in
         // the background.
         assert_eq!(StatusClock::next_tick(DOTS, ms(100), true), ms(300));
-        assert_eq!(StatusClock::next_tick(DOTS, ms(100), false), ms(450));
+        // The background steps every 600 ms.
+        assert!(!StatusClock::needs_frame(DOTS, ms(290), ms(310), false));
+        assert_eq!(StatusClock::next_tick(DOTS, ms(100), false), ms(833));
     }
 
     #[test]
     fn a_hop_draws_a_few_frames_then_sleeps_until_the_next() {
-        assert!(StatusClock::needs_frame(HOPS, ms(50), ms(100)));
+        assert!(StatusClock::needs_frame(HOPS, ms(50), ms(100), true));
         assert_eq!(
             StatusClock::next_tick(HOPS, ms(100), true),
             ACTIVE_HOP_FRAME
@@ -338,8 +354,8 @@ mod tests {
             BACKGROUND_HOP_FRAME
         );
         // It comes down after the hop, then rests.
-        assert!(StatusClock::needs_frame(HOPS, ms(250), ms(320)));
-        assert!(!StatusClock::needs_frame(HOPS, ms(320), ms(1400)));
+        assert!(StatusClock::needs_frame(HOPS, ms(250), ms(320), true));
+        assert!(!StatusClock::needs_frame(HOPS, ms(320), ms(1400), true));
         let wait = StatusClock::next_tick(HOPS, ms(1400), true);
         assert!((wait.as_secs_f32() - 1.0).abs() < 1e-3, "{wait:?}");
     }

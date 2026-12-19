@@ -954,7 +954,7 @@ impl Workspace {
     fn show_frames(&mut self, blocks: HashSet<String>, cx: &mut Context<Self>) {
         self.frames_shown = Some(Instant::now());
         // Marks the sidebar shows move in this frame, rather than one of their own.
-        if self.status_clock.sidebar_due() {
+        if self.status_clock.sidebar_due(self.window_active) {
             self.sidebar_view.update(cx, |_, cx| cx.notify());
         }
         let mut chrome_changed = false;
@@ -3034,7 +3034,7 @@ impl Render for Workspace {
 }
 
 /// The shortest time between terminal redraws in a window in the background.
-const BACKGROUND_REDRAW: Duration = Duration::from_millis(250);
+const BACKGROUND_REDRAW: Duration = Duration::from_millis(333);
 
 /// How long a notice stays up: about three seconds as in Rex, plus reading time for
 /// longer messages.

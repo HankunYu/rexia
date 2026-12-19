@@ -17,8 +17,8 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it off to keep working dots and waiting marks still while the window is in
   the background.
 - Settings › Interface › Animation › Redraw background windows less often, on
-  by default: terminals in a window in the background update up to four times
-  a second.
+  by default: terminals in a window in the background update up to three
+  times a second, and working dots there step half as often.
 
 ### Changed
 

@@ -1878,7 +1878,7 @@ impl Workspace {
                     self.toggle_row(
                 "background-redraws",
                 "Redraw background windows less often",
-                "Terminals in a window in the background update up to four times a second.",
+                "Terminals in a window in the background update up to three times a second.",
                 |s| s.interface.limit_background_redraws,
                 |s, v| s.interface.limit_background_redraws = v,
                 theme,

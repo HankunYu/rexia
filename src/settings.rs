@@ -517,7 +517,7 @@ pub struct InterfaceSettings {
     /// Keep program status marks moving, at a lower frame rate, while the window is in the
     /// background.
     pub animate_status_in_background: bool,
-    /// Terminals in a window in the background redraw at most four times a second.
+    /// Terminals in a window in the background redraw at most three times a second.
     pub limit_background_redraws: bool,
     /// Experimental: Go to Anything lists every session, pane and reporting program.
     pub quick_switcher: bool,
