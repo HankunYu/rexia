@@ -74,12 +74,26 @@ impl StatusMotion {
     }
 }
 
+/// The moving marks a part of the window drew last, and when, since the clock's epoch.
+/// The sidebar is its own part: it can replay a frame the rest of the window draws anew.
+#[derive(Default)]
+struct Region {
+    drawn: Rc<Cell<Drawn>>,
+    rendered: Cell<Duration>,
+}
+
+impl Region {
+    fn start(&self, now: Duration) {
+        self.rendered.set(now);
+        self.drawn.take();
+    }
+}
+
 /// The clock behind every status mark in a window.
 pub struct StatusClock {
     epoch: Instant,
-    /// What the last frame drew that moves, and when it was drawn, since `epoch`.
-    drawn: Rc<Cell<Drawn>>,
-    rendered: Duration,
+    window: Region,
+    sidebar: Region,
     ticking: Option<Task<()>>,
 }
 
@@ -87,8 +101,8 @@ impl Default for StatusClock {
     fn default() -> Self {
         Self {
             epoch: Instant::now(),
-            drawn: Rc::default(),
-            rendered: Duration::ZERO,
+            window: Region::default(),
+            sidebar: Region::default(),
             ticking: None,
         }
     }
@@ -113,6 +127,39 @@ fn hopping(elapsed: Duration) -> bool {
 }
 
 impl StatusClock {
+    /// The sidebar draws anew: its marks record themselves again.
+    pub fn start_sidebar_frame(&self) {
+        self.sidebar.start(self.epoch.elapsed());
+    }
+
+    /// Whether the sidebar's marks look different now than when it last drew.
+    pub fn sidebar_due(&self) -> bool {
+        Self::needs_frame(
+            self.sidebar.drawn.get(),
+            self.sidebar.rendered.get(),
+            self.epoch.elapsed(),
+        )
+    }
+
+    /// Whether either part's marks look different now, and when to look again.
+    fn check(&self, active: bool) -> Option<(bool, Duration)> {
+        let now = self.epoch.elapsed();
+        let regions = [&self.window, &self.sidebar].map(|r| (r.drawn.get(), r.rendered.get()));
+        if regions.iter().all(|(drawn, _)| *drawn == Drawn::default()) {
+            return None;
+        }
+        let needs = regions
+            .iter()
+            .any(|&(drawn, rendered)| Self::needs_frame(drawn, rendered, now));
+        let next = regions
+            .iter()
+            .filter(|(drawn, _)| *drawn != Drawn::default())
+            .map(|&(drawn, _)| Self::next_tick(drawn, now, active))
+            .min()
+            .unwrap_or(Duration::MAX);
+        Some((needs, next))
+    }
+
     /// Whether marks drawn at `rendered` look different at `now`.
     fn needs_frame(drawn: Drawn, rendered: Duration, now: Duration) -> bool {
         (drawn.dots && dot_step(now) != dot_step(rendered))
@@ -155,18 +202,24 @@ impl Workspace {
         let moving = interface.animation.duration().is_some()
             && !cx.reduce_motion()
             && (self.window_active || interface.animate_status_in_background);
+        let clock = &self.status_clock;
+        let region = if self.sidebar_bounds.drawing.get() {
+            &clock.sidebar
+        } else {
+            &clock.window
+        };
         StatusMotion {
-            elapsed: moving.then_some(self.status_clock.rendered),
-            drawn: self.status_clock.drawn.clone(),
+            elapsed: moving.then(|| region.rendered.get()),
+            drawn: region.drawn.clone(),
         }
     }
 
     /// Note a new frame, whose moving marks record themselves as they're drawn, and keep the
-    /// clock going while there are moving marks. It stops by itself once a frame draws none.
+    /// clock going while there are moving marks. It stops by itself once neither the window
+    /// nor the sidebar draws any.
     pub(super) fn keep_status_moving(&mut self, cx: &mut Context<Self>) {
         let clock = &mut self.status_clock;
-        clock.rendered = clock.epoch.elapsed();
-        clock.drawn.take();
+        clock.window.start(clock.epoch.elapsed());
         if clock.ticking.is_some() {
             return;
         }
@@ -176,17 +229,15 @@ impl Workspace {
             loop {
                 cx.background_executor().timer(delay).await;
                 let next = this.update(cx, |ws, cx| {
-                    let clock = &ws.status_clock;
-                    let drawn = clock.drawn.get();
-                    if drawn == Drawn::default() {
+                    let Some((needs, next)) = ws.status_clock.check(ws.window_active) else {
                         ws.status_clock.ticking = None;
                         return None;
-                    }
-                    let now = clock.epoch.elapsed();
-                    if StatusClock::needs_frame(drawn, clock.rendered, now) {
+                    };
+                    // Drawing the sidebar reads the workspace, so it draws again too.
+                    if needs {
                         cx.notify();
                     }
-                    Some(StatusClock::next_tick(drawn, now, ws.window_active))
+                    Some(next)
                 });
                 match next {
                     Ok(Some(next)) => delay = next,

@@ -36,6 +36,7 @@ pub mod settings_search;
 pub mod shortcuts_page;
 mod sidebar;
 mod sidebar_tree;
+mod sidebar_view;
 pub mod sidebar_width;
 mod ssh;
 pub mod ssh_questions;
@@ -202,6 +203,9 @@ pub struct Workspace {
     panes: HashMap<String, Entity<TerminalPane>>,
     /// What the workspace last saw of each pane's frame.
     pane_chrome: HashMap<String, FrameChrome>,
+    /// The sidebar's contents, cached between frames, and where its elements last drew.
+    sidebar_view: Entity<sidebar_view::SidebarView>,
+    sidebar_bounds: sidebar_view::SidebarBounds,
     /// Panes with new frames held back while the window is in the background, when they
     /// were last shown, and the timer that shows them.
     held_frames: HashSet<String>,
@@ -465,6 +469,8 @@ impl Workspace {
         };
 
         let filter = filter::TabFilter::new(window, cx);
+        let workspace = cx.entity();
+        let sidebar_view = cx.new(|cx| sidebar_view::SidebarView::new(&workspace, cx));
         let fallback = super::actions::fallback_keymap(&settings.shortcuts);
         let font_faces = {
             let family = terminal_font(&settings).family;
@@ -481,6 +487,8 @@ impl Workspace {
             active,
             panes: HashMap::new(),
             pane_chrome: HashMap::new(),
+            sidebar_view,
+            sidebar_bounds: Default::default(),
             held_frames: HashSet::new(),
             frames_shown: None,
             frame_flush: None,
@@ -945,6 +953,10 @@ impl Workspace {
     /// them changed.
     fn show_frames(&mut self, blocks: HashSet<String>, cx: &mut Context<Self>) {
         self.frames_shown = Some(Instant::now());
+        // Marks the sidebar shows move in this frame, rather than one of their own.
+        if self.status_clock.sidebar_due() {
+            self.sidebar_view.update(cx, |_, cx| cx.notify());
+        }
         let mut chrome_changed = false;
         for block in blocks {
             let Some(pane) = self.panes.get(&block) else {
@@ -2429,10 +2441,14 @@ impl Workspace {
     /// Records where its parent is drawn under `key`; the parent must be `relative`.
     fn track_bounds(&self, key: String, cx: &Context<Self>) -> impl IntoElement + use<> {
         let entity = cx.entity();
+        let in_sidebar = self.sidebar_bounds.drawing.get();
         canvas(
             move |bounds, _, cx| {
                 entity.update(cx, |ws, cx| {
                     ws.element_bounds.insert(key.clone(), bounds);
+                    if in_sidebar {
+                        ws.sidebar_bounds.bounds.insert(key.clone(), bounds);
+                    }
                     if ws.sidebar_scroll_pending && ws.sidebar_scroll_target.as_ref() == Some(&key)
                     {
                         ws.sidebar_scroll_pending = false;
@@ -2691,8 +2707,20 @@ impl Render for Workspace {
         }
         let sidebar_width = self.sidebar_width();
         let bar_height = self.sidebar_bar_height();
-        let content =
-            sidebar_drawn.then(|| self.render_sidebar_content(&model, window, &theme, cx));
+        // A sidebar replayed from its cache doesn't record where its elements are, so they
+        // stay where it last drew them.
+        if sidebar_drawn {
+            let kept = self.sidebar_bounds.bounds.clone();
+            self.element_bounds.extend(kept);
+        } else {
+            self.sidebar_bounds.bounds.clear();
+        }
+        let content = sidebar_drawn.then(|| {
+            self.sidebar_view
+                .clone()
+                .cached(gpui::StyleRefinement::default().size_full())
+                .into_any_element()
+        });
         let (docked, floating) = if floating_drawn {
             (None, content)
         } else {
