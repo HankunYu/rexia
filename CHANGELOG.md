@@ -36,7 +36,8 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   frame, terminals included. Terminals now redraw only when they change, and
   status marks move at up to 30 frames a second, or 10 in a background window.
 - A busy terminal uses less CPU. Its output redraws that pane, not the whole
-  window.
+  window, and box drawing, braille and block characters cost far less to
+  draw.
 
 ## [0.7.1] - 2026-12-14
 
