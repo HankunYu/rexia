@@ -47,6 +47,8 @@ fn faded_half_blocks_stay_apart() {
     let top = h.wait("the first pane", |m| {
         m.view()?.active_window()?.focused_block_id.clone()
     });
+    let rows_of = |m: &HostModel, block: &str| Some(m.panes.get(block)?.snapshot().frame?.rows);
+    let full_height = h.wait("the first pane's size", |m| rows_of(m, &top));
     h.run("pane.split.down", Value::Null);
     let bottom = h.wait("the split", |m| {
         let window = m.view()?.active_window()?;
@@ -55,6 +57,11 @@ fn faded_half_blocks_stay_apart() {
     });
     h.wait("a prompt below", |m| {
         (!focused_text(m).trim().is_empty()).then_some(())
+    });
+    // The half blocks go in once the top pane has its half of the window, so they don't
+    // move when it resizes.
+    h.wait("the top pane resized for the split", |m| {
+        (rows_of(m, &top)? < full_height).then_some(())
     });
 
     // Red over blue half blocks in the top pane.
