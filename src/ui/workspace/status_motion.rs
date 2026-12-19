@@ -1,6 +1,7 @@
 //! The motion of program status marks: working dots that light in turn, and the hop of a
-//! mark waiting on the user. One clock drives every mark at a capped rate, and slower in a
-//! window in the background, so a mark doesn't redraw the window on every display frame.
+//! mark waiting on the user. Every mark redraws the whole window, so one clock drives them
+//! all with as few frames as the motion needs: the dots step four times a cycle, a hop draws
+//! a handful of frames, and a frame the window draws anyway counts for both.
 use super::Workspace;
 use gpui::{App, Context, Task};
 use std::{
@@ -11,13 +12,16 @@ use std::{
 
 /// One cycle of the working dots: each lights in turn, then all rest for a beat.
 const WORKING_DOTS_PERIOD: Duration = Duration::from_millis(1200);
+const DOT_STEPS: u32 = 4;
 /// How often a program waiting on the user hops.
 const ATTENTION_HOP_PERIOD: Duration = Duration::from_millis(2400);
 /// The part of each hop cycle the mark is off the ground.
 const HOP: f32 = 0.12;
-/// Time between frames while a mark moves in the focused window, and in one in the background.
-const ACTIVE_FRAME: Duration = Duration::from_millis(33);
-const BACKGROUND_FRAME: Duration = Duration::from_millis(100);
+/// Time between frames during a hop in the focused window, and in one in the background.
+const ACTIVE_HOP_FRAME: Duration = Duration::from_millis(50);
+const BACKGROUND_HOP_FRAME: Duration = Duration::from_millis(100);
+/// How long a dot step waits for a frame the window draws anyway before drawing its own.
+const SHARE: Duration = Duration::from_millis(50);
 
 /// Which moving marks a frame drew.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -48,12 +52,13 @@ impl StatusMotion {
 
     /// The opacity of working dot `index` now; none while marks stand still.
     pub fn dot_opacity(&self, index: usize) -> Option<f32> {
-        let t = phase(self.elapsed?, WORKING_DOTS_PERIOD);
+        let step = dot_step(self.elapsed?) % DOT_STEPS;
         self.drawn.set(Drawn {
             dots: true,
             ..self.drawn.get()
         });
-        Some(working_dot_opacity(index, t))
+        let middle = (step as f32 + 0.5) / DOT_STEPS as f32;
+        Some(working_dot_opacity(index, middle))
     }
 
     /// How far a waiting mark is off the ground now, in pixels; none while marks stand still.
@@ -70,7 +75,9 @@ impl StatusMotion {
 /// The clock behind every status mark in a window.
 pub struct StatusClock {
     epoch: Instant,
+    /// What the last frame drew that moves, and when it was drawn, since `epoch`.
     drawn: Rc<Cell<Drawn>>,
+    rendered: Duration,
     ticking: Option<Task<()>>,
 }
 
@@ -79,43 +86,56 @@ impl Default for StatusClock {
         Self {
             epoch: Instant::now(),
             drawn: Rc::default(),
+            rendered: Duration::ZERO,
             ticking: None,
         }
     }
 }
 
-fn frame(active: bool) -> Duration {
+fn hop_frame(active: bool) -> Duration {
     if active {
-        ACTIVE_FRAME
+        ACTIVE_HOP_FRAME
     } else {
-        BACKGROUND_FRAME
+        BACKGROUND_HOP_FRAME
     }
 }
 
+fn dot_step(elapsed: Duration) -> u32 {
+    let step = WORKING_DOTS_PERIOD / DOT_STEPS;
+    (elapsed.as_nanos() / step.as_nanos()) as u32
+}
+
+/// Whether a hop is in the air at `elapsed`.
+fn hopping(elapsed: Duration) -> bool {
+    phase(elapsed, ATTENTION_HOP_PERIOD) < HOP
+}
+
 impl StatusClock {
-    /// How far into the hop cycle the clock is at `now`.
-    fn time_in_hop(&self, now: Instant) -> Duration {
-        let elapsed = now.saturating_duration_since(self.epoch);
-        Duration::from_secs_f32(
-            phase(elapsed, ATTENTION_HOP_PERIOD) * ATTENTION_HOP_PERIOD.as_secs_f32(),
-        )
+    /// Whether marks drawn at `rendered` look different at `now`.
+    fn needs_frame(drawn: Drawn, rendered: Duration, now: Duration) -> bool {
+        (drawn.dots && dot_step(now) != dot_step(rendered))
+            || (drawn.hop && (hopping(now) || hopping(rendered)))
     }
 
-    /// Whether the marks drawn last look different at `now`. A hop that ended within the
-    /// last frame still needs one to come down.
-    fn needs_frame(&self, drawn: Drawn, active: bool, now: Instant) -> bool {
-        drawn.dots
-            || (drawn.hop
-                && self.time_in_hop(now) < ATTENTION_HOP_PERIOD.mul_f32(HOP) + frame(active))
-    }
-
-    /// How long until the marks drawn last need another frame.
-    fn next_frame_in(&self, drawn: Drawn, active: bool, now: Instant) -> Duration {
-        if self.needs_frame(drawn, active, now) {
-            return frame(active);
+    /// How long from `now` until the marks drawn need looking at again.
+    fn next_tick(drawn: Drawn, now: Duration, active: bool) -> Duration {
+        let mut next = Duration::MAX;
+        if drawn.dots {
+            let step = WORKING_DOTS_PERIOD / DOT_STEPS;
+            let boundary = step * (dot_step(now) + 1);
+            next = next.min(boundary - now + SHARE);
         }
-        // Between hops nothing moves, so sleep until the next one starts.
-        ATTENTION_HOP_PERIOD.saturating_sub(self.time_in_hop(now))
+        if drawn.hop {
+            next = next.min(if hopping(now) {
+                hop_frame(active)
+            } else {
+                let into = Duration::from_secs_f64(
+                    phase(now, ATTENTION_HOP_PERIOD) as f64 * ATTENTION_HOP_PERIOD.as_secs_f64(),
+                );
+                ATTENTION_HOP_PERIOD.saturating_sub(into)
+            });
+        }
+        next
     }
 }
 
@@ -129,18 +149,21 @@ impl Workspace {
             && !cx.reduce_motion()
             && (self.window_active || interface.animate_status_in_background);
         StatusMotion {
-            elapsed: moving.then(|| self.status_clock.epoch.elapsed()),
+            elapsed: moving.then_some(self.status_clock.rendered),
             drawn: self.status_clock.drawn.clone(),
         }
     }
 
-    /// Keep drawing frames while the last frame drew a moving mark. The clock stops by
-    /// itself once a frame draws none, and the next render starts it again.
+    /// Note a new frame, whose moving marks record themselves as they're drawn, and keep the
+    /// clock going while there are moving marks. It stops by itself once a frame draws none.
     pub(super) fn keep_status_moving(&mut self, cx: &mut Context<Self>) {
-        if self.status_clock.ticking.is_some() {
+        let clock = &mut self.status_clock;
+        clock.rendered = clock.epoch.elapsed();
+        clock.drawn.take();
+        if clock.ticking.is_some() {
             return;
         }
-        let first = frame(self.window_active);
+        let first = hop_frame(self.window_active);
         self.status_clock.ticking = Some(cx.spawn(async move |this, cx| {
             let mut delay = first;
             loop {
@@ -152,13 +175,11 @@ impl Workspace {
                         ws.status_clock.ticking = None;
                         return None;
                     }
-                    let now = Instant::now();
-                    // The next frame records what it draws; until then the marks stay put.
-                    if clock.needs_frame(drawn, ws.window_active, now) {
-                        clock.drawn.take();
+                    let now = clock.epoch.elapsed();
+                    if StatusClock::needs_frame(drawn, clock.rendered, now) {
                         cx.notify();
                     }
-                    Some(clock.next_frame_in(drawn, ws.window_active, now))
+                    Some(StatusClock::next_tick(drawn, now, ws.window_active))
                 });
                 match next {
                     Ok(Some(next)) => delay = next,
@@ -193,16 +214,38 @@ fn attention_hop(t: f32) -> f32 {
 mod tests {
     use super::*;
 
+    const DOTS: Drawn = Drawn {
+        dots: true,
+        hop: false,
+    };
+    const HOPS: Drawn = Drawn {
+        dots: false,
+        hop: true,
+    };
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
     #[test]
     fn working_dots_light_in_turn_then_rest() {
-        let brightest = |t: f32| {
-            (0..3)
-                .max_by(|a, b| working_dot_opacity(*a, t).total_cmp(&working_dot_opacity(*b, t)))
-                .unwrap()
+        let motion = |at| StatusMotion {
+            elapsed: Some(ms(at)),
+            drawn: Rc::default(),
         };
-        assert_eq!([0.125, 0.375, 0.625].map(brightest), [0, 1, 2]);
-        assert!((0..3).all(|i| working_dot_opacity(i, 0.95) < 0.35));
-        assert!((working_dot_opacity(1, 0.375) - 0.95).abs() < 1e-5);
+        let lit = |at| {
+            let motion = motion(at);
+            (0..3)
+                .map(|i| motion.dot_opacity(i).unwrap())
+                .collect::<Vec<_>>()
+        };
+        for (at, bright) in [(0, Some(0)), (310, Some(1)), (650, Some(2)), (1000, None)] {
+            let opacities = lit(at);
+            for (i, opacity) in opacities.iter().enumerate() {
+                let expected = if Some(i) == bright { 0.95 } else { 0.3 };
+                assert!((opacity - expected).abs() < 1e-5, "{at} ms: {opacities:?}");
+            }
+        }
     }
 
     #[test]
@@ -213,30 +256,30 @@ mod tests {
     }
 
     #[test]
-    fn dots_draw_at_a_capped_rate_and_slower_in_the_background() {
-        let clock = StatusClock::default();
-        let dots = Drawn {
-            dots: true,
-            hop: false,
-        };
-        let now = clock.epoch + Duration::from_millis(700);
-        assert_eq!(clock.next_frame_in(dots, true, now), ACTIVE_FRAME);
-        assert_eq!(clock.next_frame_in(dots, false, now), BACKGROUND_FRAME);
+    fn dots_draw_once_a_step_and_share_frames() {
+        // Within a step nothing changes; past its end a frame is due.
+        assert!(!StatusClock::needs_frame(DOTS, ms(10), ms(290)));
+        assert!(StatusClock::needs_frame(DOTS, ms(290), ms(310)));
+        // A frame drawn for other reasons after the step began already shows it.
+        assert!(!StatusClock::needs_frame(DOTS, ms(320), ms(350)));
+        assert_eq!(StatusClock::next_tick(DOTS, ms(100), true), ms(250));
     }
 
     #[test]
-    fn a_hop_sleeps_between_hops() {
-        let clock = StatusClock::default();
-        let hop = Drawn {
-            dots: false,
-            hop: true,
-        };
-        let mid_hop = clock.epoch + Duration::from_millis(100);
-        assert_eq!(clock.next_frame_in(hop, true, mid_hop), ACTIVE_FRAME);
-        let landing = clock.epoch + Duration::from_millis(300);
-        assert!(clock.needs_frame(hop, true, landing), "it comes down");
-        let resting = clock.epoch + Duration::from_millis(1400);
-        let wait = clock.next_frame_in(hop, true, resting);
+    fn a_hop_draws_a_few_frames_then_sleeps_until_the_next() {
+        assert!(StatusClock::needs_frame(HOPS, ms(50), ms(100)));
+        assert_eq!(
+            StatusClock::next_tick(HOPS, ms(100), true),
+            ACTIVE_HOP_FRAME
+        );
+        assert_eq!(
+            StatusClock::next_tick(HOPS, ms(100), false),
+            BACKGROUND_HOP_FRAME
+        );
+        // It comes down after the hop, then rests.
+        assert!(StatusClock::needs_frame(HOPS, ms(250), ms(320)));
+        assert!(!StatusClock::needs_frame(HOPS, ms(320), ms(1400)));
+        let wait = StatusClock::next_tick(HOPS, ms(1400), true);
         assert!((wait.as_secs_f32() - 1.0).abs() < 1e-3, "{wait:?}");
     }
 
