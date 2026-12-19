@@ -1602,6 +1602,22 @@ struct Style {
     strike: bool,
 }
 
+impl Style {
+    /// Blank cells that keep a row's text in one line; nothing of them shows.
+    const BLANK: Self = Self {
+        fg: Hsla {
+            h: 0.,
+            s: 0.,
+            l: 0.,
+            a: 0.,
+        },
+        bold: false,
+        italic: false,
+        underline: None,
+        strike: false,
+    };
+}
+
 struct Segment {
     col: u16,
     text: String,
@@ -1754,9 +1770,23 @@ fn segments(
             });
             continue;
         }
-        let continues = segments
-            .last()
-            .is_some_and(|s| s.forced.is_some() && s.col + s.forced.unwrap_or(0) == col);
+        // A row's text shapes and paints as one line across spaces and sprite cells, padded
+        // with blank cells: each line GPUI paints costs a layer in the scene.
+        let continues = match segments.last_mut() {
+            Some(last) if last.forced.is_some_and(|n| last.col + n <= col) => {
+                let gap = col - (last.col + last.forced.unwrap_or(0));
+                if gap > 0 {
+                    last.text.extend(std::iter::repeat_n(' ', usize::from(gap)));
+                    last.forced = last.forced.map(|n| n + gap);
+                    match last.runs.last_mut() {
+                        Some((len, style)) if *style == Style::BLANK => *len += usize::from(gap),
+                        _ => last.runs.push((usize::from(gap), Style::BLANK)),
+                    }
+                }
+                true
+            }
+            _ => false,
+        };
         if !continues {
             segments.push(Segment {
                 col,
@@ -2826,7 +2856,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_split_at_style_changes_and_wide_cells_paint_alone() {
+    fn runs_split_at_style_changes_wide_cells_paint_alone_and_blanks_join() {
         let row = vec![
             cell("a", 0),
             cell("b", 0),
@@ -2848,10 +2878,11 @@ mod tests {
             vec![
                 (0, "abc", 2, Some(3)),
                 (3, "界", 1, None),
-                (5, "d", 1, Some(1)),
-                (7, "e", 1, Some(1))
+                // One line across the blank cell, which draws nothing.
+                (5, "d e", 3, Some(3))
             ]
         );
+        assert!(segments[2].runs[1].1 == Style::BLANK);
     }
 
     #[test]
