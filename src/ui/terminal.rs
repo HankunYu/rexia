@@ -1441,9 +1441,12 @@ impl TerminalPane {
         if event.modifiers.control {
             cx.notify();
         }
-        self.pointer = Some(at);
+        // Programs follow the pointer by cell, so moving within one has nothing to report.
+        let entered = self.pointer.replace(at) != Some(at);
         if let Some(button) = self.reporting {
-            self.mouse_report("motion", Some(button), at, &event.modifiers);
+            if entered {
+                self.mouse_report("motion", Some(button), at, &event.modifiers);
+            }
             return;
         }
         if self.in_copy_mode() {
@@ -1454,7 +1457,7 @@ impl TerminalPane {
                 pane.send(PaneCommand::SelectTo { x: at.0, y: at.1 });
             }
             cx.notify();
-        } else if self.tracking(&event.modifiers) && event.pressed_button.is_none() {
+        } else if entered && self.tracking(&event.modifiers) && event.pressed_button.is_none() {
             self.mouse_report("motion", None, at, &event.modifiers);
         }
     }

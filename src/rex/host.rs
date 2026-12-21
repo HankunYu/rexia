@@ -858,14 +858,27 @@ impl Host {
         tailnet_relay::set(relay);
     }
 
-    fn start_promptable(
+    /// Send a request whose answer the host loop doesn't need, and go on without waiting
+    /// for it: the answer goes to `reply`, or a failure to a notice. Requests leave in the
+    /// order they were started, so typed keys stay in order, while waiting for each answer
+    /// would hold everything behind it for a round trip to the server. An action or a key
+    /// that may wait for a prompt gets as long as the prompt may take.
+    fn start(
         &self,
         control: &Control,
         method: &str,
         payload: Value,
         reply: Option<Reply>,
     ) -> Result<()> {
-        let answer = control.start_call(method, payload, client::ACTION_TIMEOUT)?;
+        let promptable = matches!(method, "client.action" | "client.key")
+            && control.welcome.api_revision >= client::PROMPT_REVISION;
+        let timeout = if promptable {
+            client::ACTION_TIMEOUT
+        } else {
+            client::REQUEST_TIMEOUT
+        };
+        let targets_block = payload.get("block_id").is_some();
+        let answer = control.start_call(method, payload, timeout)?;
         let shared = self.shared.clone();
         tokio::spawn(async move {
             let result = answer.await;
@@ -877,11 +890,30 @@ impl Host {
                 );
             } else if let Err(error) = result
                 && !client::is_disconnect(&error)
+                // The pane closed before the request arrived, so there's nothing left to do.
+                && !(targets_block && client::error_code(&error) == Some("not_found"))
             {
                 shared.notice(format!("{error:#}"));
             }
         });
         Ok(())
+    }
+
+    /// Ask the server to resize `block`, without waiting for its answer.
+    fn resize(
+        &self,
+        control: &Control,
+        session: &str,
+        block: &str,
+        (cols, rows, cell_width, cell_height): (u16, u16, u16, u16),
+    ) -> Result<()> {
+        self.start(
+            control,
+            &format!("{TERMINAL_CREATOR}.resize"),
+            json!({"session_id": session, "block_id": block,
+                "args": {"columns": cols, "rows": rows, "cell_width_px": cell_width, "cell_height_px": cell_height}}),
+            None,
+        )
     }
 
     async fn session(
@@ -915,8 +947,8 @@ impl Host {
             .iter()
             .filter_map(|(id, w)| w.size.map(|s| (w.session_id.clone(), id.clone(), s)))
             .collect();
-        for (session, block, (cols, rows, cw, ch)) in sizes {
-            let _ = resize(&control, &session, &block, cols, rows, cw, ch).await;
+        for (session, block, size) in sizes {
+            self.resize(&control, &session, &block, size)?;
         }
         if self.theme.is_some() {
             self.push_theme(self.worker_blocks());
@@ -1448,11 +1480,7 @@ impl Host {
                 method,
                 payload,
                 reply,
-            } if method == "client.action"
-                && control.welcome.api_revision >= client::PROMPT_REVISION =>
-            {
-                self.start_promptable(control, &method, payload, reply)?;
-            }
+            } => self.start(control, &method, payload, reply)?,
             HostCommand::CallAt {
                 revision,
                 method,
@@ -1497,31 +1525,6 @@ impl Host {
                 }.await;
                 let _ = reply.send(result.map_err(|error| format!("{error:#}")));
             }
-            HostCommand::Call {
-                method,
-                payload,
-                reply,
-            } => {
-                let targets_block = payload.get("block_id").is_some();
-                let result = control.value(&method, payload).await;
-                match (result, reply) {
-                    // The pane closed before the request arrived, so there's nothing left to do.
-                    (Err(error), None)
-                        if targets_block && client::error_code(&error) == Some("not_found") => {}
-                    (Ok(value), Some(reply)) => {
-                        let _ = reply.send(Ok(value));
-                    }
-                    (Ok(_), None) => {}
-                    (Err(error), Some(reply)) => {
-                        if client::is_disconnect(&error) {
-                            let _ = reply.send(Err(format!("{error:#}")));
-                            return Err(error);
-                        }
-                        let _ = reply.send(Err(format!("{error:#}")));
-                    }
-                    (Err(error), None) => return Err(error),
-                }
-            }
             HostCommand::Input {
                 session_id,
                 block_id,
@@ -1532,12 +1535,7 @@ impl Host {
                 if claim && !self.owns(&block_id) {
                     self.claim(control, &session_id, &block_id).await;
                 }
-                if method == "client.key" && control.welcome.api_revision >= client::PROMPT_REVISION
-                {
-                    self.start_promptable(control, method, payload, None)?;
-                } else {
-                    control.call(method, payload).await?;
-                }
+                self.start(control, method, payload, None)?;
             }
             HostCommand::Resize {
                 session_id,
@@ -1557,16 +1555,12 @@ impl Host {
                 if !self.owns(&block_id) {
                     self.claim(control, &session_id, &block_id).await;
                 }
-                resize(
+                self.resize(
                     control,
                     &session_id,
                     &block_id,
-                    cols,
-                    rows,
-                    cell_width,
-                    cell_height,
-                )
-                .await?;
+                    (cols, rows, cell_width, cell_height),
+                )?;
             }
             HostCommand::TakeOver {
                 session_id,
@@ -1574,17 +1568,8 @@ impl Host {
             } => {
                 self.claim(control, &session_id, &block_id).await;
                 let size = self.workers.get(&block_id).and_then(|w| w.size);
-                if let Some((cols, rows, cell_width, cell_height)) = size {
-                    resize(
-                        control,
-                        &session_id,
-                        &block_id,
-                        cols,
-                        rows,
-                        cell_width,
-                        cell_height,
-                    )
-                    .await?;
+                if let Some(size) = size {
+                    self.resize(control, &session_id, &block_id, size)?;
                 }
             }
             HostCommand::Keymap(request) => self.fetch_keymap(control, request).await,
@@ -1998,25 +1983,6 @@ pub fn split_command(text: &str) -> Vec<String> {
     words
 }
 
-async fn resize(
-    control: &Control,
-    session: &str,
-    block: &str,
-    cols: u16,
-    rows: u16,
-    cell_width: u16,
-    cell_height: u16,
-) -> Result<()> {
-    control
-        .call(
-            &format!("{TERMINAL_CREATOR}.resize"),
-            json!({"session_id": session, "block_id": block,
-                "args": {"columns": cols, "rows": rows, "cell_width_px": cell_width, "cell_height_px": cell_height}}),
-        )
-        .await?;
-    Ok(())
-}
-
 /// Set the server's default colors for `block`, or its built-in ones with no theme.
 /// The scheme is left to the server, which takes it from the background's brightness.
 async fn set_theme(
@@ -2246,6 +2212,96 @@ async fn stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server slow to answer input must still get all of it at once: each key that
+    /// waited for the one before would cost a round trip to a distant host.
+    #[tokio::test]
+    async fn input_is_sent_without_waiting_for_answers() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::{
+            Message,
+            handshake::server::{Request, Response},
+        };
+        const KEYS: usize = 40;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("rex.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let (arrived, all_arrived) = oneshot::channel::<Vec<u64>>();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let protocol = |_: &Request, mut response: Response| {
+                response
+                    .headers_mut()
+                    .insert("Sec-WebSocket-Protocol", client::PROTOCOL.parse().unwrap());
+                Ok(response)
+            };
+            let mut socket = tokio_tungstenite::accept_hdr_async(stream, protocol)
+                .await
+                .unwrap();
+            let mut held = Vec::new();
+            let mut keys = Vec::new();
+            let mut arrived = Some(arrived);
+            while let Some(Ok(message)) = socket.next().await {
+                let Message::Text(text) = message else {
+                    continue;
+                };
+                let value: Value = serde_json::from_str(&text).unwrap();
+                if value["type"] == "hello" {
+                    let welcome = json!({"type": "welcome", "api_revision": 18});
+                    socket
+                        .send(Message::Text(welcome.to_string().into()))
+                        .await
+                        .unwrap();
+                    continue;
+                }
+                let answer = json!({"type": "response", "id": value["id"], "payload": {}});
+                if value["method"] != "block.event" {
+                    socket
+                        .send(Message::Text(answer.to_string().into()))
+                        .await
+                        .unwrap();
+                    continue;
+                }
+                // Answers to input are kept back until every key is here.
+                held.push(answer);
+                keys.push(value["payload"]["event"]["payload"]["n"].as_u64().unwrap());
+                if keys.len() == KEYS {
+                    arrived.take().unwrap().send(keys.clone()).unwrap();
+                    for answer in held.drain(..) {
+                        socket
+                            .send(Message::Text(answer.to_string().into()))
+                            .await
+                            .unwrap();
+                    }
+                }
+            }
+        });
+        let host = HostHandle::spawn(
+            Endpoint::Unix(path.display().to_string()),
+            Identity::default(),
+            None,
+        );
+        for n in 0..KEYS {
+            host.send(HostCommand::Input {
+                session_id: "session:1".into(),
+                block_id: "block:1".into(),
+                method: "block.event",
+                payload: json!({"session_id": "session:1", "block_id": "block:1",
+                    "event": {"type": "key", "payload": {"n": n}}}),
+                claim: false,
+            });
+        }
+        let keys = tokio::time::timeout(Duration::from_secs(5), all_arrived)
+            .await
+            .expect("every key reaches the server before any is answered")
+            .unwrap();
+        assert_eq!(
+            keys,
+            (0..KEYS as u64).collect::<Vec<_>>(),
+            "keys stay in order"
+        );
+        host.send(HostCommand::Shutdown);
+    }
 
     #[tokio::test]
     async fn new_shell_directory_prefers_live_process_and_handles_missing_data() {

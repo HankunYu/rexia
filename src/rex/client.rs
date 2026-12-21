@@ -22,7 +22,7 @@ pub const MIN_API_REVISION: u32 = 8;
 /// The newest API revision rexia speaks: Rex v0.1.0-preview.21.
 pub const API_REVISION: u32 = 18;
 pub const PROMPT_REVISION: u32 = 17;
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) const ACTION_TIMEOUT: Duration = Duration::from_secs(3660);
 
 /// Who this client is, as the server lists it in `client.list` and `rex client ls`.
