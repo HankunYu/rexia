@@ -33,6 +33,12 @@ pub enum Connection {
 pub struct BlockState {
     pub session_id: String,
     pub records: BTreeMap<String, StatusRecord>,
+    /// Whether `records` were read from the server on this connection. Until they are,
+    /// they hold only what programs reported since, not what the block is doing.
+    pub status_read: bool,
+    /// Bumped each time a program reports or withdraws a status while rexia is connected:
+    /// what tells news from a status that was only read.
+    pub status_reports: u64,
     pub process: Process,
     /// The title a program set, and the pid that set it.
     pub title: Option<(String, Option<u64>)>,
@@ -184,11 +190,13 @@ impl HostModel {
         match event {
             BlockEvent::StatusChanged { id, record } => {
                 state.records.insert(id, record);
+                state.status_reports += 1;
             }
             BlockEvent::StatusRemoved { ids } => {
                 for id in ids {
                     state.records.remove(&id);
                 }
+                state.status_reports += 1;
             }
             BlockEvent::Process(process) => state.process = process,
             BlockEvent::Title { text, owner } => {
@@ -1151,6 +1159,7 @@ impl Host {
             // Activity is re-read from scratch: reports made while away were missed.
             for block in m.blocks.values_mut() {
                 block.records.clear();
+                block.status_read = false;
             }
             m.epoch += 1;
         });
@@ -1955,6 +1964,7 @@ impl Host {
                 state.session_id = session.clone();
                 if let Ok(reply) = status {
                     state.records = activity::parse_status(&reply);
+                    state.status_read = true;
                 }
                 if let Ok(reply) = title {
                     let text = reply["title"].as_str().unwrap_or_default();
