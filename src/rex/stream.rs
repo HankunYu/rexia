@@ -1008,7 +1008,7 @@ impl TerminalState {
         };
         frame.images = self
             .image_cache
-            .placements(&snapshot, &mut self.image_list, terminal)
+            .placements(&snapshot, &mut self.image_list, terminal, frame.cell_px.1)
             .unwrap_or_default();
         snapshot.clean()?;
         Ok(Some(frame))
@@ -1459,6 +1459,54 @@ mod tests {
             "",
             "placeholders don't draw as text"
         );
+    }
+
+    #[test]
+    fn an_image_shown_over_several_rows_is_one_part() {
+        let mut state = graphics_stream();
+        // A 20 by 60 image over 2 columns and 3 rows of 10 by 20 cells, as placeholders:
+        // each cell names its row and column with diacritics.
+        let rgb: Vec<u8> = (0..20 * 60 * 3).map(|i| (i % 251) as u8).collect();
+        state
+            .feed(&kitty("a=T,U=1,f=24,s=20,v=60,i=7,c=2,r=3,q=2", &rgb))
+            .unwrap();
+        let marks = ['\u{305}', '\u{30D}', '\u{30E}'];
+        let mut text = String::from("\x1b[38;5;7m");
+        for row in marks {
+            text.push_str("\r\n");
+            for column in &marks[..2] {
+                text.extend([images::PLACEHOLDER, row, *column]);
+            }
+        }
+        state.feed(text.as_bytes()).unwrap();
+        let parts: Vec<_> = images_of(&mut state)
+            .iter()
+            .map(|p| (p.col, p.row, p.offset_y, p.width, p.height, p.source))
+            .collect();
+        assert_eq!(parts, vec![(0, 1, 0, 20, 60, [0, 0, 20, 60])]);
+
+        // 113 rows of pixels over 5 rows of cells: each row's share isn't whole.
+        let mut state = graphics_stream();
+        state
+            .feed(&kitty("a=T,U=1,f=24,s=97,v=113,i=7,c=9,r=5,q=2", &[7; 97 * 113 * 3]))
+            .unwrap();
+        let marks = [
+            '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}', '\u{33E}', '\u{33F}',
+            '\u{346}',
+        ];
+        let mut text = String::from("\x1b[H\x1b[38;5;7m");
+        for row in &marks[..5] {
+            for column in marks {
+                text.extend([images::PLACEHOLDER, *row, column]);
+            }
+            text.push_str("\r\n");
+        }
+        state.feed(text.as_bytes()).unwrap();
+        let parts: Vec<_> = images_of(&mut state)
+            .iter()
+            .map(|p| (p.row, p.height, p.source))
+            .collect();
+        assert_eq!(parts, vec![(0, 100, [0, 0, 97, 113])]);
     }
 
     fn cursor_of(state: &mut TerminalState) -> (CursorShape, bool) {

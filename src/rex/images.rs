@@ -145,13 +145,57 @@ fn to_rgba(format: ImageFormat, data: &[u8], width: u32, height: u32) -> Option<
     Some(rgba)
 }
 
+impl Placement {
+    /// Where the placement's top is, in the terminal's pixels from the viewport's top.
+    fn top(&self, cell_height: u32) -> i64 {
+        i64::from(self.row) * i64::from(cell_height) + i64::from(self.offset_y)
+    }
+
+    /// Whether `next` draws the part of the same image right under this one's, right
+    /// under it on screen. An image's rows rarely fall on whole image pixels, and each
+    /// part's is rounded on its own: neighbours may share a row of pixels or skip one.
+    fn continues_into(&self, next: &Placement, cell_height: u32) -> bool {
+        Arc::ptr_eq(&self.pixels, &next.pixels)
+            && (self.layer, self.z, self.col, self.offset_x, self.width)
+                == (next.layer, next.z, next.col, next.offset_x, next.width)
+            && (self.source[0], self.source[2]) == (next.source[0], next.source[2])
+            && (self.source[1] + self.source[3]).abs_diff(next.source[1]) <= 1
+            && self.top(cell_height) + i64::from(self.height) == next.top(cell_height)
+    }
+}
+
+/// `parts` with those that continue one another down the screen joined into one.
+///
+/// An image shown through placeholder cells comes as one part per row. Drawn apart, each
+/// row's part is scaled on its own and its edges blur into what's outside it, which shows
+/// as a line across the image at every row.
+fn joined(parts: Vec<Placement>, cell_height: u32) -> Vec<Placement> {
+    let mut whole: Vec<Placement> = Vec::with_capacity(parts.len());
+    for part in parts {
+        match whole
+            .iter_mut()
+            .rev()
+            .find(|above| above.continues_into(&part, cell_height))
+        {
+            Some(above) => {
+                above.height += part.height;
+                above.source[3] = part.source[1] + part.source[3] - above.source[1];
+            }
+            None => whole.push(part),
+        }
+    }
+    whole
+}
+
 impl ImageCache {
     /// The placements of the snapshot's images, in drawing order: by layer, then z.
+    /// `cell_height` is a cell's height in the terminal's pixels.
     pub fn placements(
         &mut self,
         snapshot: &Snapshot<'_>,
         iterator: &mut ImageIterator,
         terminal: &Terminal,
+        cell_height: u32,
     ) -> Result<Vec<Placement>> {
         let mut found = Vec::new();
         let mut iteration = iterator.update(snapshot)?;
@@ -167,7 +211,8 @@ impl ImageCache {
         let mut live = HashMap::new();
         for p in found {
             let key = (p.image_id, p.image_generation);
-            let pixels = match self.pixels.get(&key) {
+            // An image's parts share its pixels, this frame's and the last one's.
+            let pixels = match live.get(&key).or_else(|| self.pixels.get(&key)) {
                 Some(pixels) => pixels.clone(),
                 None => {
                     let Some(image) = graphics.image(p.image_id) else {
@@ -210,13 +255,78 @@ impl ImageCache {
         }
         self.pixels = live;
         placements.sort_by_key(|p| (p.layer, p.z));
-        Ok(placements)
+        Ok(joined(placements, cell_height))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn part(pixels: &Arc<Pixels>, col: i32, row: i32, source_y: u32) -> Placement {
+        Placement {
+            pixels: pixels.clone(),
+            layer: Layer::BelowText,
+            z: 0,
+            col,
+            row,
+            offset_x: 0,
+            offset_y: 0,
+            width: 20,
+            height: 20,
+            source: [0, source_y, 10, 10],
+        }
+    }
+
+    #[test]
+    fn parts_join_only_where_they_continue_one_another() {
+        let image = |id| {
+            Arc::new(Pixels {
+                id,
+                generation: 0,
+                width: 10,
+                height: 40,
+                rgba: Vec::new(),
+            })
+        };
+        let (a, b) = (image(1), image(2));
+        let shape = |parts: Vec<Placement>| -> Vec<_> {
+            joined(parts, 20)
+                .iter()
+                .map(|p| {
+                    (
+                        p.pixels.id,
+                        p.col,
+                        p.row,
+                        p.height,
+                        p.source[1],
+                        p.source[3],
+                    )
+                })
+                .collect()
+        };
+        // Two images side by side, their rows interleaved as the screen lists them.
+        let side_by_side = vec![
+            part(&a, 0, 0, 0),
+            part(&b, 4, 0, 0),
+            part(&a, 0, 1, 10),
+            part(&b, 4, 1, 10),
+            // Rounded a pixel short of where the part above ends.
+            part(&a, 0, 2, 19),
+        ];
+        assert_eq!(
+            shape(side_by_side),
+            [(1, 0, 0, 60, 0, 29), (2, 4, 0, 40, 0, 20)]
+        );
+        // A gap on screen, a gap in the image, another column: each stays its own part.
+        let apart = vec![
+            part(&a, 0, 0, 0),
+            part(&a, 0, 2, 10),
+            part(&a, 0, 3, 30),
+            part(&a, 1, 4, 40),
+        ];
+        assert_eq!(shape(apart).len(), 4);
+    }
 
     #[test]
     fn formats_become_rgba() {
