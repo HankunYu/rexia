@@ -19,6 +19,8 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dock Pane works in a tab whose panes all float: the pane becomes the tab's
   tiled pane and the others stay floating over it. Before, floating a tab's
   only pane left no way to dock it again, and every split stayed floating.
+- An image a program shows over several rows of placeholder cells, as inline
+  image previews do, no longer has a line across it at every row.
 
 ## [0.8.0] - 2026-12-21
 
