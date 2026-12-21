@@ -12,6 +12,13 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Typing, scrolling and moving the mouse in a terminal on a distant host no
   longer lag behind: input is sent as it comes instead of one piece per round
   trip to the server.
+- Starting Rexia, reconnecting to a host or opening a session no longer sends a
+  notification for every program that had already finished or was already
+  waiting. Only what a program reports while Rexia is connected notifies, and
+  what changed while a connection was down.
+- Dock Pane works in a tab whose panes all float: the pane becomes the tab's
+  tiled pane and the others stay floating over it. Before, floating a tab's
+  only pane left no way to dock it again, and every split stayed floating.
 
 ## [0.8.0] - 2026-12-21
 
