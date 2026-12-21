@@ -2314,6 +2314,8 @@ mod tests {
     async fn accepted(listener: tokio::net::UnixListener) -> ServerSocket {
         use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
         let (stream, _) = listener.accept().await.unwrap();
+        // The handshake callback's error type is the library's to choose.
+        #[allow(clippy::result_large_err)]
         let protocol = |_: &Request, mut response: Response| {
             response
                 .headers_mut()
