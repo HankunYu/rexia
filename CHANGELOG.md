@@ -7,6 +7,12 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Typing, scrolling and moving the mouse in a terminal on a distant host no
+  longer lag behind: input is sent as it comes instead of one piece per round
+  trip to the server.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added
