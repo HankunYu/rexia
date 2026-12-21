@@ -682,3 +682,88 @@ fn tabs_move_to_their_own_windows_and_windows_open_and_close() {
     assert_eq!(left, 2);
     drop(sessions);
 }
+
+/// Floating a tab's only pane leaves nothing to dock beside. Docking must still work: the
+/// pane becomes the tab's tile, and what floated with it stays floating over it.
+#[test]
+fn a_floating_pane_docks_in_a_tab_with_no_tiles() {
+    let Some(address) = common::server() else {
+        return;
+    };
+    let control = common::connect(&address);
+    let sessions = Sessions::create(&control, "rexia-dock-alone");
+    let session = &sessions.ids[0];
+    let mut h = Harness::open(&address, session, 900., 600.);
+    let (tab, first) = h.wait("the tab", |m| {
+        let window = m.view()?.active_window()?;
+        Some((window.id().to_owned(), window.focused_block_id.clone()?))
+    });
+    common::request(
+        &control,
+        "session.set_window_label",
+        json!({"session_id": session, "window_id": tab, "label": "kept"}),
+    )
+    .unwrap();
+    // A second tab after it, to see the docked tab keep its place.
+    common::request(
+        &control,
+        "session.new_window",
+        json!({"session_id": session, "layout": rexia::rex::host::shell_layout(), "focus": false}),
+    )
+    .unwrap();
+
+    h.run("pane.float", Value::Null);
+    h.wait("the floating pane", |m| {
+        let layer = m.view()?.active_window()?.layer_of(&first)?;
+        (layer.kind != "tiled").then_some(())
+    });
+    h.run("pane.split.down", Value::Null);
+    // The new pane takes focus, so it's the one the next action docks.
+    let second = h.wait("its split, focused", |m| {
+        let window = m.view()?.active_window()?;
+        let layer = window.layer_of(&first)?;
+        rexia::rex::view::last_block(layer.layout.as_ref()?)
+            .filter(|block| *block != first && window.focused_block_id.as_deref() == Some(*block))
+            .map(str::to_owned)
+    });
+    let bounds = h.wait("the floating layer", |m| {
+        Some(m.view()?.active_window()?.layer_of(&first)?.bounds.clone())
+    });
+
+    h.run("pane.float", Value::Null);
+    h.wait(
+        "the pane as the tab's tile, the other still floating",
+        |m| {
+            let view = m.view()?;
+            let window = view.active_window()?;
+            let tiled = window.layer_of(&second)?;
+            let floating = window.layer_of(&first)?;
+            (tiled.kind == "tiled"
+                && floating.kind != "tiled"
+                && floating.bounds == bounds
+                && window.label == "kept"
+                && view.windows.len() == 2
+                && view.windows[0].id() == window.id()
+                && window.focused_block_id.as_deref() == Some(second.as_str()))
+            .then_some(())
+        },
+    );
+
+    common::request(
+        &control,
+        "session.focus_block",
+        json!({"session_id": session, "block_id": first}),
+    )
+    .unwrap();
+    h.wait("focus on the floating pane", |m| {
+        (m.view()?.active_window()?.focused_block_id.as_deref() == Some(first.as_str()))
+            .then_some(())
+    });
+    h.run("pane.float", Value::Null);
+    h.wait("both panes tiled", |m| {
+        let window = m.view()?.active_window()?;
+        (window.layers.len() == 1 && rexia::rex::view::tiled_blocks(window).len() == 2)
+            .then_some(())
+    });
+    println!("A tab with only floating panes docks them back into tiles, in place");
+}

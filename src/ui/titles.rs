@@ -6,7 +6,7 @@ use crate::rex::{
 };
 
 /// Labels the server gives on its own; a tab or pane with one of these shows what runs in it.
-fn is_default_label(label: &str, id: &str) -> bool {
+pub fn is_default_label(label: &str, id: &str) -> bool {
     let label = label.trim();
     label.is_empty()
         || label.eq_ignore_ascii_case("shell")

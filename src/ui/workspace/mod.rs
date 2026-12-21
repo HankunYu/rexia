@@ -1152,8 +1152,9 @@ impl Workspace {
         );
     }
 
-    /// Float a tiled pane over its window, or dock a floating one beside the focused tile.
-    pub fn toggle_float(&mut self, block: String) {
+    /// Float a tiled pane over its window, or dock a floating one: beside the first tile,
+    /// or as the tab's own tile when it has none.
+    pub fn toggle_float(&mut self, block: String, cx: &mut Context<Self>) {
         let model = self.model();
         let Some(session) = model.selected.clone() else {
             return;
@@ -1174,7 +1175,7 @@ impl Workspace {
                     "session.move_block",
                     json!({"session_id": session, "block_id": block, "anchor_block_id": anchor}),
                 ),
-                None => self.notice = Some("There's no tiled pane to dock beside".into()),
+                None => self.dock_as_tiles(session, window, block, cx),
             }
         } else {
             self.call(
@@ -2169,7 +2170,7 @@ impl Workspace {
                     },
                     muted,
                     theme,
-                    cx.listener(move |ws, _, _, _| ws.toggle_float(float_id.clone())),
+                    cx.listener(move |ws, _, _, cx| ws.toggle_float(float_id.clone(), cx)),
                 )
                 .tooltip(self.tip(
                     "pane.float",

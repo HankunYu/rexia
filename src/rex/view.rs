@@ -303,6 +303,65 @@ fn split_rects(split: &Split, rect: Rect) -> (Rect, Rect) {
     }
 }
 
+impl Node {
+    /// The layout with `block` taken out: what it shared a split with fills that split.
+    /// `None` when nothing is left.
+    pub fn without(&self, block: &str) -> Option<Node> {
+        if self.block_id.as_deref() == Some(block) {
+            return None;
+        }
+        let Some(split) = &self.split else {
+            return Some(self.clone());
+        };
+        match (split.before.without(block), split.after.without(block)) {
+            (Some(before), Some(after)) => Some(Node {
+                split: Some(Box::new(Split {
+                    before,
+                    after,
+                    ..(**split).clone()
+                })),
+                ..self.clone()
+            }),
+            (Some(rest), None) | (None, Some(rest)) => Some(rest),
+            (None, None) => None,
+        }
+    }
+}
+
+/// One `session.move_block`: `block` takes the after part of `anchor`'s space.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
+    pub block: String,
+    pub anchor: String,
+    pub direction: String,
+    pub ratio: f64,
+}
+
+/// The moves that lay blocks out as `node`, in order, once its first block is in place and
+/// fills the space the layout is to take.
+pub fn placements(node: &Node) -> Vec<Placement> {
+    let mut out = Vec::new();
+    collect_placements(node, &mut out);
+    out
+}
+
+fn collect_placements(node: &Node, out: &mut Vec<Placement>) {
+    let Some(split) = &node.split else {
+        return;
+    };
+    // Split the whole space first, then each half inside its own part.
+    if let (Some(anchor), Some(block)) = (first_block(&split.before), first_block(&split.after)) {
+        out.push(Placement {
+            block: block.into(),
+            anchor: anchor.into(),
+            direction: split.direction.clone(),
+            ratio: split.ratio,
+        });
+    }
+    collect_placements(&split.before, out);
+    collect_placements(&split.after, out);
+}
+
 pub fn first_block(node: &Node) -> Option<&str> {
     node.block_id
         .as_deref()
@@ -593,6 +652,35 @@ mod tests {
                 ]}]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_layout_is_rebuilt_block_by_block_and_survives_losing_one() {
+        let view = view();
+        let tiled = view.windows[0].layers[0].layout.as_ref().unwrap();
+        let moves: Vec<_> = placements(tiled)
+            .into_iter()
+            .map(|p| (p.block, p.anchor, p.direction, p.ratio))
+            .collect();
+        assert_eq!(
+            moves,
+            [
+                ("b".into(), "a".into(), "horizontal".into(), 0.6),
+                ("c".into(), "b".into(), "vertical".into(), 0.5),
+            ]
+        );
+        // Without b, c takes the whole of the split they shared.
+        let rest = tiled.without("b").unwrap();
+        let moves = placements(&rest);
+        assert_eq!(moves.len(), 1);
+        assert_eq!(
+            (moves[0].block.as_str(), moves[0].anchor.as_str()),
+            ("c", "a")
+        );
+        assert_eq!(moves[0].direction, "horizontal");
+        let floating = view.windows[0].layers[1].layout.as_ref().unwrap();
+        assert_eq!(floating.without("f"), None);
+        assert!(placements(floating).is_empty());
     }
 
     #[test]

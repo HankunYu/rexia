@@ -6,7 +6,7 @@
 use super::Workspace;
 use crate::{
     rex::{
-        host::{HostCommand, TRANSFER_WINDOW_REVISION, shell_layout_for},
+        host::{HostCommand, HostHandle, TRANSFER_WINDOW_REVISION, shell_layout_for},
         view,
     },
     ui::{theme::Theme, titles},
@@ -864,8 +864,7 @@ impl Workspace {
         true
     }
 
-    /// Move a pane into a new tab of its own, placed before `before` (or last). A new tab
-    /// starts with a shell; the pane moves in beside it and the shell closes.
+    /// Move a pane into a new tab of its own, placed before `before` (or last).
     pub(super) fn move_pane_to_new_tab(
         &mut self,
         session: String,
@@ -876,49 +875,96 @@ impl Workspace {
         let local = self.host().handle.endpoint.is_local();
         let host = self.host().handle.clone();
         cx.spawn(async move |_, _| {
-            let Ok(created) = host
-                .request(
-                    "session.new_window",
-                    json!({"session_id": session, "layout": shell_layout_for(local, None), "focus": true}),
-                )
-                .await
-            else {
-                return;
-            };
-            let Some(placeholder) = created["block_ids"][0].as_str().map(str::to_owned) else {
-                return;
-            };
-            let window = created["window_id"].as_str().map(str::to_owned);
-            if host
-                .request(
-                    "session.move_block",
-                    json!({"session_id": session, "block_id": block, "anchor_block_id": placeholder}),
-                )
-                .await
-                .is_err()
-            {
+            pane_into_new_tab(&host, local, &session, &block, before.as_deref(), None).await;
+        })
+        .detach();
+    }
+
+    /// Dock a floating pane of a tab that has no tiled pane to dock beside: the pane
+    /// becomes the tab's tiled pane and the tab's other floating panes stay over it.
+    ///
+    /// The server places a pane only beside one that's already placed, so the pane can't
+    /// go into its own tab's empty layout. A new tab takes the old one's place and label
+    /// instead; the old tab closes as its last pane leaves.
+    pub(super) fn dock_as_tiles(
+        &mut self,
+        session: String,
+        window: &view::Window,
+        block: String,
+        cx: &mut Context<Self>,
+    ) {
+        let local = self.host().handle.endpoint.is_local();
+        let host = self.host().handle.clone();
+        let old = window.id().to_owned();
+        let label = (!titles::is_default_label(&window.label, &old)).then(|| window.label.clone());
+        // What's left floating, back to front, each layer without the docked pane.
+        let floating: Vec<(view::Node, Vec<f64>, bool)> = window
+            .layers
+            .iter()
+            .filter(|layer| layer.kind != "tiled")
+            .filter_map(|layer| {
+                let rest = layer.layout.as_ref()?.without(&block)?;
+                let minimized = layer.state.as_deref() == Some("minimized");
+                Some((rest, layer.bounds.clone(), minimized))
+            })
+            .collect();
+        cx.spawn(async move |_, _| {
+            let moved =
+                pane_into_new_tab(&host, local, &session, &block, Some(&old), label.as_deref());
+            if moved.await.is_none() {
                 return;
             }
-            let _ = host
-                .request(
-                    "block.close",
-                    json!({"session_id": session, "block_id": placeholder}),
-                )
-                .await;
+            for (layout, bounds, minimized) in floating {
+                let Some(first) = view::first_block(&layout) else {
+                    continue;
+                };
+                // A pane leaves the old tab by landing beside a placed one; from there it
+                // floats again where its layer was, and the layer's other panes follow.
+                if host
+                    .request(
+                        "session.move_block",
+                        json!({"session_id": session, "block_id": first, "anchor_block_id": block}),
+                    )
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+                let Ok(floated) = host
+                    .request(
+                        "session.float_block",
+                        json!({"session_id": session, "block_id": first, "bounds": bounds}),
+                    )
+                    .await
+                else {
+                    return;
+                };
+                for placement in view::placements(&layout) {
+                    let _ = host
+                        .request(
+                            "session.move_block",
+                            json!({"session_id": session, "block_id": placement.block,
+                                "anchor_block_id": placement.anchor,
+                                "direction": placement.direction, "side": "after",
+                                "ratio": placement.ratio}),
+                        )
+                        .await;
+                }
+                if minimized && let Some(layer) = floated["layer_id"].as_str() {
+                    let _ = host
+                        .request(
+                            "session.set_layer_state",
+                            json!({"session_id": session, "layer_id": layer, "state": "minimized"}),
+                        )
+                        .await;
+                }
+            }
             let _ = host
                 .request(
                     "session.focus_block",
                     json!({"session_id": session, "block_id": block}),
                 )
                 .await;
-            if let (Some(window), Some(before)) = (window, before) {
-                let _ = host
-                    .request(
-                        "session.move_window",
-                        json!({"session_id": session, "window_id": window, "before_window_id": before}),
-                    )
-                    .await;
-            }
         })
         .detach();
     }
@@ -1108,4 +1154,52 @@ impl Workspace {
                 .into_any_element(),
         )
     }
+}
+
+/// Move `block` into a new tab of its own, placed before `before` (or last) and labelled
+/// `label` if given. A new tab starts with a shell; the pane moves in beside it and the
+/// shell closes. `None` when the pane didn't move.
+async fn pane_into_new_tab(
+    host: &HostHandle,
+    local: bool,
+    session: &str,
+    block: &str,
+    before: Option<&str>,
+    label: Option<&str>,
+) -> Option<()> {
+    let mut window = json!({"session_id": session, "layout": shell_layout_for(local, None),
+        "focus": true});
+    if let Some(label) = label {
+        window["window_label"] = label.into();
+    }
+    let created = host.request("session.new_window", window).await.ok()?;
+    let placeholder = created["block_ids"][0].as_str()?.to_owned();
+    let window = created["window_id"].as_str()?.to_owned();
+    host.request(
+        "session.move_block",
+        json!({"session_id": session, "block_id": block, "anchor_block_id": placeholder}),
+    )
+    .await
+    .ok()?;
+    let _ = host
+        .request(
+            "block.close",
+            json!({"session_id": session, "block_id": placeholder}),
+        )
+        .await;
+    let _ = host
+        .request(
+            "session.focus_block",
+            json!({"session_id": session, "block_id": block}),
+        )
+        .await;
+    if let Some(before) = before {
+        let _ = host
+            .request(
+                "session.move_window",
+                json!({"session_id": session, "window_id": window, "before_window_id": before}),
+            )
+            .await;
+    }
+    Some(())
 }

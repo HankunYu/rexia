@@ -839,7 +839,7 @@ impl Workspace {
                     json!({"session_id": need_session()?, "block_id": block, "other_block_id": other.block_id}),
                 );
             }
-            "pane.float" => self.toggle_float(need_block()?),
+            "pane.float" => self.toggle_float(need_block()?, cx),
             "pane.new_floating" => self.create_terminal(
                 "session.new_layer",
                 json!({"session_id": need_session()?, "bounds": [0.15, 0.12, 0.7, 0.72], "focus": true}),
