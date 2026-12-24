@@ -463,11 +463,14 @@ fn quick_switcher_items(ws: &Workspace) -> Vec<Item> {
                 .session(&state.session_id)
                 .map(|s| s.label.clone())
                 .unwrap_or_default();
-            let view_block = model
+            // A pane its session no longer places has closed: there's nothing to go to.
+            let Some(view_block) = model
                 .views
                 .get(&state.session_id)
                 .and_then(|v| v.windows.iter().find_map(|w| w.block(block)).cloned())
-                .unwrap_or_default();
+            else {
+                continue;
+            };
             let pane = titles::pane_title(&view_block, Some(state));
             let choice = Choice::Block {
                 host: index,
@@ -552,11 +555,14 @@ fn activity_items(ws: &Workspace) -> Vec<Item> {
             if let Some(age) = finished {
                 session = format!("{session} \u{b7} {age}");
             }
-            let view_block = model
+            // A pane its session no longer places has closed: there's nothing to go to.
+            let Some(view_block) = model
                 .views
                 .get(&state.session_id)
                 .and_then(|v| v.windows.iter().find_map(|w| w.block(block)).cloned())
-                .unwrap_or_default();
+            else {
+                continue;
+            };
             let mut title = titles::pane_title(&view_block, Some(state));
             if let Some(app) = &record.app {
                 title = format!("{app} · {title}");

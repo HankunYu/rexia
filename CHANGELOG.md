@@ -31,6 +31,13 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A program that was waiting on you in a pane that has since closed no longer
+  stays in the activity list, View Activity and the quick switcher, where it
+  could show "Needs approval" until Rexia reconnected. Rexia dropped the
+  server's word that the pane had closed whenever the tab's layout changed
+  with it, which is nearly always.
+- What a program reports right as its tab's layout changes, such as withdrawing
+  a request for approval, is no longer lost.
 - Typing, scrolling and moving the mouse in a terminal on a distant host no
   longer lag behind: input is sent as it comes instead of one piece per round
   trip to the server.

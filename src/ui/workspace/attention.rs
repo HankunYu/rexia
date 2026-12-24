@@ -408,6 +408,11 @@ impl Workspace {
                 .filter_map(|block| Some((block.block_id.as_deref()?, block)))
                 .collect();
             for (block, state) in &model.blocks {
+                // Only a pane its session still places is listed: a closed one has
+                // nothing to go to.
+                let Some(pane) = placed.get(block.as_str()) else {
+                    continue;
+                };
                 if state.records.is_empty() {
                     continue;
                 }
@@ -415,16 +420,7 @@ impl Workspace {
                     .session(&state.session_id)
                     .map(|s| s.label.clone())
                     .unwrap_or_default();
-                let pane_title = placed.get(block.as_str()).map_or_else(
-                    || {
-                        state
-                            .current_title()
-                            .map(str::to_owned)
-                            .or_else(|| state.process.name.clone())
-                            .unwrap_or_else(|| "Shell".into())
-                    },
-                    |pane| titles::pane_title(pane, Some(state)),
-                );
+                let pane_title = titles::pane_title(pane, Some(state));
                 for (process, record) in &state.records {
                     let mark = match record.state {
                         ProgramState::Done => (settings.activity_in_tabs

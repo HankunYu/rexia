@@ -703,8 +703,9 @@ struct Floors {
     bootstrap: u64,
     list: u64,
     views: HashMap<String, u64>,
-    /// Blocks whose program status and title were read after this connection started.
-    queried: HashSet<String>,
+    /// Terminal blocks read after this connection started, each with the sequence its
+    /// status, title and process were read at.
+    blocks: HashMap<String, u64>,
 }
 
 impl Floors {
@@ -713,7 +714,13 @@ impl Floors {
         if event.name.starts_with("session_") && event.name != "session_view_changed" {
             floor = floor.max(self.list);
         }
-        if event.name != "session_destroyed"
+        if event.name == "block_event" {
+            // What a block reports isn't in its session's view: only the read of the
+            // block itself covers it.
+            if let Some(block) = event.payload["block_id"].as_str() {
+                floor = floor.max(self.blocks.get(block).copied().unwrap_or(0));
+            }
+        } else if event.name != "session_destroyed"
             && let Some(id) = &event.session_id
         {
             floor = floor.max(self.views.get(id).copied().unwrap_or(0));
@@ -1180,7 +1187,7 @@ impl Host {
         floors.views.insert(id.into(), reply.seq);
         let view: View = serde_json::from_value(reply.value["view"].clone())
             .context("unreadable session view")?;
-        self.apply_view(id, view);
+        self.apply_view(floors, id, view);
         Ok(())
     }
 
@@ -1198,7 +1205,7 @@ impl Host {
                 floors.views.insert(id.into(), reply.seq);
                 let view: View =
                     serde_json::from_value(reply.value).context("unreadable session view")?;
-                self.apply_view(id, view);
+                self.apply_view(floors, id, view);
                 Ok(())
             }
             Err(error) if client::error_code(&error) == Some("session_not_found") => {
@@ -1209,13 +1216,13 @@ impl Host {
         }
     }
 
-    fn apply_view(&mut self, id: &str, view: View) {
-        self.shared.update(|m| {
+    fn apply_view(&mut self, floors: &mut Floors, id: &str, view: View) {
+        let gone = self.shared.update(|m| {
             if m.views
                 .get(id)
                 .is_some_and(|old| old.revision > view.revision)
             {
-                return;
+                return Vec::new();
             }
             if let Some(session) = m.sessions.iter_mut().find(|s| s.session_id == id)
                 && !view.label.is_empty()
@@ -1224,7 +1231,27 @@ impl Host {
             }
             m.views.insert(id.into(), view);
             m.apply_pin(id);
+            // The view is the authority on which blocks exist: one it no longer places
+            // has closed, whether or not its `block_closed` was let through.
+            let gone: Vec<String> = m
+                .blocks
+                .iter()
+                .filter(|(block, state)| {
+                    state.session_id == id && m.session_of_block(block).is_none()
+                })
+                .map(|(block, _)| block.clone())
+                .collect();
+            for block in &gone {
+                m.forget_block(block);
+            }
+            gone
         });
+        for block in gone {
+            floors.blocks.remove(&block);
+            if let Some(worker) = self.workers.remove(&block) {
+                worker.pane.send(PaneCommand::Stop);
+            }
+        }
         self.update_owners();
     }
 
@@ -1356,6 +1383,7 @@ impl Host {
                     if let Some(worker) = self.workers.remove(block) {
                         worker.pane.send(PaneCommand::Stop);
                     }
+                    floors.blocks.remove(block);
                     self.shared.update(|m| m.forget_block(block));
                 }
             }
@@ -1945,20 +1973,30 @@ impl Host {
                         .filter_map(|b| b.block_id.clone())
                         .map(move |block| (session.clone(), block))
                 })
-                .filter(|(_, block)| !floors.queried.contains(block))
+                .filter(|(_, block)| !floors.blocks.contains_key(block))
                 .collect()
         });
         for (session, block) in pending {
-            floors.queried.insert(block.clone());
             let target = json!({"session_id": session, "block_id": block, "args": {}});
             let [status, title, process, pwd] =
                 ["program_status", "title", "process", "pwd"].map(|method| {
                     let method = format!("{TERMINAL_CREATOR}.{method}");
                     let target = target.clone();
                     let control = control.clone();
-                    async move { control.value(&method, target).await }
+                    async move { control.call(&method, target).await }
                 });
-            let (status, title, process, pwd) = tokio::join!(status, title, process, pwd);
+            let replies = tokio::join!(status, title, process, pwd);
+            // An event up to the earliest read is in every read; a later one is applied
+            // again, in order, which leaves the block as the server has it.
+            let floor = [&replies.0, &replies.1, &replies.2, &replies.3]
+                .into_iter()
+                .filter_map(|reply| reply.as_ref().ok().map(|r| r.seq))
+                .min()
+                .unwrap_or(0);
+            floors.blocks.insert(block.clone(), floor);
+            let (status, title, process, pwd) = replies;
+            let [status, title, process, pwd] =
+                [status, title, process, pwd].map(|reply| reply.map(|r| r.value));
             self.shared.update(|m| {
                 let state = m.blocks.entry(block.clone()).or_default();
                 state.session_id = session.clone();
@@ -2594,9 +2632,31 @@ mod tests {
         assert!(!floors.admits(&event(10, "hosts_changed", None)));
         assert!(floors.admits(&event(11, "hosts_changed", None)));
         assert!(!floors.admits(&event(12, "session_created", None)));
-        assert!(!floors.admits(&event(14, "block_event", Some("s"))));
-        assert!(floors.admits(&event(16, "block_event", Some("s"))));
+        assert!(!floors.admits(&event(14, "block_closed", Some("s"))));
+        assert!(floors.admits(&event(16, "block_closed", Some("s"))));
         assert!(floors.admits(&event(13, "session_destroyed", Some("s"))));
+    }
+
+    #[test]
+    fn a_view_snapshot_does_not_cover_what_a_block_reports() {
+        let mut floors = Floors {
+            bootstrap: 10,
+            ..Default::default()
+        };
+        floors.views.insert("s".into(), 20);
+        floors.blocks.insert("read".into(), 15);
+        let report = |seq, block: &str| Event {
+            seq,
+            session_id: Some("s".into()),
+            name: "block_event".into(),
+            payload: json!({"block_id": block}),
+        };
+        // Below the view's floor, above the block's own: the view never held it.
+        assert!(floors.admits(&report(16, "read")));
+        assert!(!floors.admits(&report(15, "read")));
+        // A block not read yet is read afterwards, which sets its floor.
+        assert!(floors.admits(&report(11, "unread")));
+        assert!(!floors.admits(&report(10, "unread")));
     }
 
     #[test]
