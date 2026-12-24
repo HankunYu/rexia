@@ -7,6 +7,17 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- A finished program stays in the sidebar's activity list and in View Activity
+  after you've looked at its pane. It leaves when the program reports again,
+  when its pane closes, when you clear it with the × on its row or on the Done
+  heading, or once it has been done longer than Settings › Notifications ›
+  Program Activity › Hide finished programs after allows: a day by default,
+  from an hour to a week, or never. Cleared programs stay cleared when Rexia
+  restarts. Tabs still lose their Done mark once you've seen the pane.
+- Finished programs are listed newest first, with how long ago each finished.
+
 ### Removed
 
 - In-app updates. Rexia no longer checks GitHub for a newer release, offers or

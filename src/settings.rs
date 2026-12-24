@@ -694,6 +694,64 @@ impl Default for StateActivity {
     }
 }
 
+/// How long a finished program stays in the activity lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoneExpiry {
+    #[serde(rename = "never")]
+    Never,
+    #[serde(rename = "1_hour")]
+    Hour,
+    #[serde(rename = "4_hours")]
+    FourHours,
+    #[serde(rename = "12_hours")]
+    HalfDay,
+    #[default]
+    #[serde(rename = "1_day")]
+    Day,
+    #[serde(rename = "3_days")]
+    ThreeDays,
+    #[serde(rename = "1_week")]
+    Week,
+}
+
+impl DoneExpiry {
+    pub const ALL: [DoneExpiry; 7] = [
+        Self::Never,
+        Self::Hour,
+        Self::FourHours,
+        Self::HalfDay,
+        Self::Day,
+        Self::ThreeDays,
+        Self::Week,
+    ];
+
+    /// The age a finished program leaves the lists at, in seconds; none keeps it.
+    pub fn seconds(self) -> Option<i64> {
+        const HOUR: i64 = 60 * 60;
+        match self {
+            Self::Never => None,
+            Self::Hour => Some(HOUR),
+            Self::FourHours => Some(4 * HOUR),
+            Self::HalfDay => Some(12 * HOUR),
+            Self::Day => Some(24 * HOUR),
+            Self::ThreeDays => Some(3 * 24 * HOUR),
+            Self::Week => Some(7 * 24 * HOUR),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Never => "Never",
+            Self::Hour => "1 hour",
+            Self::FourHours => "4 hours",
+            Self::HalfDay => "12 hours",
+            Self::Day => "1 day",
+            Self::ThreeDays => "3 days",
+            Self::Week => "1 week",
+        }
+    }
+}
+
 /// Where notices float in the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -751,6 +809,8 @@ pub struct NotificationSettings {
     pub activity_in_tabs: bool,
     /// Keep tabs whose programs report idle in the activity list.
     pub include_idle: bool,
+    /// How long a finished program stays in the activity lists.
+    pub done_expiry: DoneExpiry,
     /// Desktop notifications for program status while the pane isn't in view.
     pub system_notifications: bool,
     /// The count of unseen attention on rexia's launcher icon.
@@ -775,6 +835,7 @@ impl Default for NotificationSettings {
         Self {
             activity_in_tabs: true,
             include_idle: false,
+            done_expiry: DoneExpiry::default(),
             system_notifications: true,
             badge: true,
             sounds: false,
@@ -863,7 +924,59 @@ pub struct State {
     /// Muted tabs, by host ID: their window IDs. A muted tab sends no notifications or
     /// sounds and adds nothing to the launcher badge.
     pub muted_tabs: std::collections::BTreeMap<String, Vec<String>>,
+    /// Finished programs cleared from the activity lists, by host ID.
+    pub cleared_done: std::collections::BTreeMap<String, Vec<ClearedDone>>,
     pub sidebar: SidebarSettings,
+}
+
+/// A finished program someone cleared from the activity lists: the report that said it
+/// was done. A later report from the same program is a new one, and is listed again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClearedDone {
+    pub block: String,
+    /// The reporting process's ID within its block.
+    pub process: String,
+    /// The report's `updated_at`.
+    pub at: Option<String>,
+}
+
+impl State {
+    /// The most cleared reports kept for one host.
+    const CLEARED_DONE_LIMIT: usize = 200;
+
+    /// Whether this finished report was cleared from the activity lists.
+    pub fn done_cleared(&self, host: &str, block: &str, process: &str, at: Option<&str>) -> bool {
+        self.cleared_done.get(host).is_some_and(|cleared| {
+            cleared.iter().any(|entry| {
+                entry.block == block && entry.process == process && entry.at.as_deref() == at
+            })
+        })
+    }
+
+    /// Clear a finished report from the activity lists. It replaces what was cleared for
+    /// the same process before, and the oldest go once a host has too many.
+    pub fn clear_done(&mut self, host: &str, block: &str, process: &str, at: Option<&str>) {
+        let cleared = self.cleared_done.entry(host.to_owned()).or_default();
+        cleared.retain(|entry| entry.block != block || entry.process != process);
+        cleared.push(ClearedDone {
+            block: block.to_owned(),
+            process: process.to_owned(),
+            at: at.map(str::to_owned),
+        });
+        let extra = cleared.len().saturating_sub(Self::CLEARED_DONE_LIMIT);
+        cleared.drain(..extra);
+    }
+
+    /// Forget cleared reports that `keep` says no longer stand.
+    pub fn prune_cleared_done(&mut self, host: &str, keep: impl Fn(&ClearedDone) -> bool) {
+        if let Some(cleared) = self.cleared_done.get_mut(host) {
+            cleared.retain(keep);
+            if cleared.is_empty() {
+                self.cleared_done.remove(host);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1136,6 +1249,44 @@ mod tests {
         assert!(!saved.sidebar.host_selected("new-host"));
         assert!(saved.sidebar.session_collapsed("local", "s"));
         assert!(!saved.sidebar.session_collapsed("remote", "s"));
+    }
+
+    #[test]
+    fn cleared_done_reports_are_kept_by_report() {
+        let mut state = State::default();
+        state.clear_done("local", "b", "", Some("t1"));
+        assert!(state.done_cleared("local", "b", "", Some("t1")));
+        // A later report from the same program is a new one.
+        assert!(!state.done_cleared("local", "b", "", Some("t2")));
+        assert!(!state.done_cleared("local", "b", "build", Some("t1")));
+        assert!(!state.done_cleared("other", "b", "", Some("t1")));
+        state.clear_done("local", "b", "", Some("t2"));
+        assert_eq!(state.cleared_done["local"].len(), 1);
+        assert!(!state.done_cleared("local", "b", "", Some("t1")));
+
+        let saved = toml::to_string(&state).unwrap();
+        assert_eq!(toml::from_str::<State>(&saved).unwrap(), state);
+
+        for index in 0..State::CLEARED_DONE_LIMIT + 5 {
+            state.clear_done("local", &format!("b{index}"), "", None);
+        }
+        assert_eq!(state.cleared_done["local"].len(), State::CLEARED_DONE_LIMIT);
+        assert!(!state.done_cleared("local", "b", "", Some("t2")));
+        state.prune_cleared_done("local", |_| false);
+        assert!(state.cleared_done.is_empty());
+    }
+
+    #[test]
+    fn done_expiry_reads_as_it_is_written() {
+        let settings: Settings =
+            toml::from_str("[notifications]\ndone_expiry = \"4_hours\"\n").unwrap();
+        assert_eq!(settings.notifications.done_expiry, DoneExpiry::FourHours);
+        assert_eq!(DoneExpiry::FourHours.seconds(), Some(4 * 60 * 60));
+        assert_eq!(DoneExpiry::Never.seconds(), None);
+        assert_eq!(
+            Settings::default().notifications.done_expiry,
+            DoneExpiry::Day
+        );
     }
 
     #[test]

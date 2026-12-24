@@ -521,17 +521,37 @@ fn quick_switcher_items(ws: &Workspace) -> Vec<Item> {
 }
 
 fn activity_items(ws: &Workspace) -> Vec<Item> {
-    let mut items: Vec<(ProgramState, Item)> = Vec::new();
+    let now = crate::rex::activity::now_seconds();
+    // Each with its state and, for a finished program, when it finished.
+    let mut items: Vec<(ProgramState, Option<String>, Item)> = Vec::new();
     for (index, host) in ws.hosts.iter().enumerate() {
         let model = host.handle.snapshot();
         for (block, state) in &model.blocks {
-            let Some(record) = state.status().filter(|r| r.state != ProgramState::Idle) else {
+            // The block's most urgent report, of those the activity lists still hold.
+            let Some(record) = state
+                .records
+                .iter()
+                .filter(|(process, record)| match record.state {
+                    ProgramState::Idle => false,
+                    ProgramState::Done => ws.done_waiting(index, block, process, record, now),
+                    _ => true,
+                })
+                .map(|(_, record)| record)
+                .max_by_key(|record| record.state)
+            else {
                 continue;
             };
-            let session = model
+            let finished = (record.state == ProgramState::Done)
+                .then(|| record.updated_secs())
+                .flatten()
+                .map(|at| crate::rex::activity::ago(now - at));
+            let mut session = model
                 .session(&state.session_id)
                 .map(|s| s.label.clone())
                 .unwrap_or_default();
+            if let Some(age) = finished {
+                session = format!("{session} \u{b7} {age}");
+            }
             let view_block = model
                 .views
                 .get(&state.session_id)
@@ -543,6 +563,7 @@ fn activity_items(ws: &Workspace) -> Vec<Item> {
             }
             items.push((
                 record.state,
+                record.updated_at.clone(),
                 Item {
                     title,
                     detail: Some(match (&record.msg, &record.title) {
@@ -563,8 +584,15 @@ fn activity_items(ws: &Workspace) -> Vec<Item> {
             ));
         }
     }
-    items.sort_by_key(|i| std::cmp::Reverse(i.0));
-    items.into_iter().map(|(_, item)| item).collect()
+    // Most urgent first, and finished programs newest first: the server writes every
+    // time alike, so they order as text.
+    items.sort_by(|a, b| {
+        b.0.cmp(&a.0).then_with(|| match a.0 {
+            ProgramState::Done => b.1.cmp(&a.1),
+            _ => std::cmp::Ordering::Equal,
+        })
+    });
+    items.into_iter().map(|(_, _, item)| item).collect()
 }
 
 fn move_items(ws: &Workspace) -> Vec<Item> {

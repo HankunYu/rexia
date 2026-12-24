@@ -8,7 +8,7 @@ use crate::{
     rex::stream::CursorShape,
     rex::{activity::ProgramState, host::HostCommand},
     settings::{
-        BlinkSpeed, FadeInactive, FontSmoothing, HighlightAnimation, HighlightColor,
+        BlinkSpeed, DoneExpiry, FadeInactive, FontSmoothing, HighlightAnimation, HighlightColor,
         NoticePosition, PaddingFill, PaneHeaders, PaneStyle, Settings, SidebarBehavior,
         SidebarEdge, SidebarTabs, StateActivity, TextStyles,
     },
@@ -2459,6 +2459,17 @@ impl Workspace {
                 "",
                 |s| s.notifications.include_idle,
                 |s, v| s.notifications.include_idle = v,
+                theme,
+                cx,
+            ),
+            self.choice_row(
+                "done-expiry",
+                "Hide finished programs after",
+                "A finished program stays in activity until it reports again, you clear it, \
+                 or it has been done this long.",
+                &DoneExpiry::ALL.map(|expiry| (expiry, expiry.label())),
+                n.done_expiry,
+                |s, v| s.notifications.done_expiry = v,
                 theme,
                 cx,
             ),

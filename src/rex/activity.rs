@@ -92,6 +92,11 @@ impl StatusRecord {
         }
     }
 
+    /// When the program reported this, in seconds since 1970.
+    pub fn updated_secs(&self) -> Option<i64> {
+        unix_seconds(self.updated_at.as_deref()?)
+    }
+
     /// The word a tab shows for this record.
     pub fn badge(&self) -> &'static str {
         match (self.state, self.kind) {
@@ -99,6 +104,67 @@ impl StatusRecord {
             (ProgramState::Blocked, None) => "Needs input",
             (state, _) => state.name(),
         }
+    }
+}
+
+/// An RFC 3339 time, as the server writes `updated_at`, in seconds since 1970.
+pub fn unix_seconds(text: &str) -> Option<i64> {
+    let number = |range: std::ops::Range<usize>| -> Option<i64> {
+        let digits = text.get(range)?;
+        digits
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| digits.parse().ok())?
+    };
+    let bytes = text.as_bytes();
+    let separators = [(4, b'-'), (7, b'-'), (13, b':'), (16, b':')];
+    if separators
+        .iter()
+        .any(|(at, byte)| bytes.get(*at) != Some(byte))
+        || !matches!(bytes.get(10), Some(b'T' | b't' | b' '))
+    {
+        return None;
+    }
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 {
+        return None;
+    }
+    // The zone follows the seconds and any fraction of one.
+    let zone = text[19..].trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let offset = match zone.as_bytes() {
+        [b'Z' | b'z'] => 0,
+        [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
+            let at = text.len() - 5;
+            let seconds = number(at..at + 2)? * 3600 + number(at + 3..at + 5)? * 60;
+            if *sign == b'-' { -seconds } else { seconds }
+        }
+        _ => return None,
+    };
+    // Days since 1970 of a date in the Gregorian calendar, counting years from March.
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
+}
+
+/// The time now, in seconds since 1970.
+pub fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
+}
+
+/// How long ago something happened, in a word or two: "now", "5m ago", "3h ago", "2d ago".
+pub fn ago(seconds: i64) -> String {
+    match seconds {
+        ..60 => "now".into(),
+        60..3600 => format!("{}m ago", seconds / 60),
+        3600..86_400 => format!("{}h ago", seconds / 3600),
+        _ => format!("{}d ago", seconds / 86_400),
     }
 }
 
@@ -279,6 +345,34 @@ fn percent_decode(value: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn report_times_read_as_seconds() {
+        assert_eq!(unix_seconds("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            unix_seconds("2026-12-22T18:46:16.250993551Z"),
+            Some(1797965176)
+        );
+        assert_eq!(unix_seconds("2026-12-22T19:46:16+01:00"), Some(1797965176));
+        assert_eq!(
+            unix_seconds("2026-12-22T13:16:16.5-05:30"),
+            Some(1797965176)
+        );
+        assert_eq!(unix_seconds("2024-02-29T23:59:59Z"), Some(1709251199));
+        for bad in [
+            "",
+            "x",
+            "2026-12-22",
+            "2026-12-22T18:46:16",
+            "2026-13-01T00:00:00Z",
+        ] {
+            assert_eq!(unix_seconds(bad), None, "{bad}");
+        }
+        assert_eq!(ago(5), "now");
+        assert_eq!(ago(5 * 60 + 9), "5m ago");
+        assert_eq!(ago(3 * 3600 + 59), "3h ago");
+        assert_eq!(ago(2 * 86_400 + 1), "2d ago");
+    }
 
     fn event(name: &str, payload: Value) -> Value {
         json!({"block_id": "b", "creator_name": TERMINAL_CREATOR, "name": name, "payload": payload})

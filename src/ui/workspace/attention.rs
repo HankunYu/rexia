@@ -4,7 +4,7 @@ use super::{Workspace, activity_mark};
 use crate::{
     notify::{Note, Notifier, Urgency},
     rex::{
-        activity::{ProgramState, StatusRecord},
+        activity::{self, ProgramState, StatusRecord},
         host::{BlockState, HostModel},
         view::Window as ViewWindow,
     },
@@ -46,6 +46,26 @@ struct Row {
     icon: &'static str,
     mark: Option<(ProgramState, &'static str)>,
     state: ProgramState,
+    /// The report's `updated_at`.
+    at: Option<String>,
+    /// How long ago a finished program finished.
+    age: Option<String>,
+}
+
+/// A finished report in the activity list, as Clear names it.
+type DoneKey = (usize, String, String, Option<String>);
+
+impl Row {
+    fn done_key(&self) -> Option<DoneKey> {
+        (self.state == ProgramState::Done).then(|| {
+            (
+                self.host,
+                self.block.clone(),
+                self.process.clone(),
+                self.at.clone(),
+            )
+        })
+    }
 }
 
 impl Workspace {
@@ -311,8 +331,69 @@ impl Workspace {
         }
     }
 
+    /// Whether a finished program still waits in the activity lists. It stays, seen or
+    /// not, until it reports something else, its pane closes, someone clears it, or it's
+    /// older than Settings keeps finished programs. Tabs differ: their mark goes once the
+    /// pane has been looked at.
+    pub fn done_waiting(
+        &self,
+        host: usize,
+        block: &str,
+        process: &str,
+        record: &StatusRecord,
+        now: i64,
+    ) -> bool {
+        let expiry = self.settings.notifications.done_expiry.seconds();
+        if let (Some(expiry), Some(at)) = (expiry, record.updated_secs())
+            && now - at >= expiry
+        {
+            return false;
+        }
+        self.hosts.get(host).is_some_and(|entry| {
+            !self.state.done_cleared(
+                &entry.config.id,
+                block,
+                process,
+                record.updated_at.as_deref(),
+            )
+        })
+    }
+
+    /// Clear finished programs from the activity lists until they report again.
+    fn clear_done(&mut self, reports: Vec<DoneKey>, cx: &mut Context<Self>) {
+        let hosts: Vec<(String, HostModel)> = self
+            .hosts
+            .iter()
+            .map(|entry| (entry.config.id.clone(), entry.handle.snapshot()))
+            .collect();
+        self.update_state(
+            |state| {
+                for (host, block, process, at) in &reports {
+                    if let Some((id, _)) = hosts.get(*host) {
+                        state.clear_done(id, block, process, at.as_deref());
+                    }
+                }
+                // What a program has reported over, or withdrawn, needs no remembering. A
+                // pane whose status isn't read yet may still stand as it was cleared.
+                for (id, model) in &hosts {
+                    state.prune_cleared_done(id, |cleared| {
+                        model.blocks.get(&cleared.block).is_none_or(|block| {
+                            !block.status_read
+                                || block.records.get(&cleared.process).is_some_and(|record| {
+                                    record.state == ProgramState::Done
+                                        && record.updated_at == cleared.at
+                                })
+                        })
+                    });
+                }
+            },
+            cx,
+        );
+    }
+
     fn activity_rows(&self) -> Vec<Row> {
         let settings = &self.settings.notifications;
+        let now = activity::now_seconds();
         let mut rows = Vec::new();
         for (host, entry) in self.hosts.iter().enumerate() {
             let model = entry.handle.snapshot();
@@ -345,7 +426,13 @@ impl Workspace {
                     |pane| titles::pane_title(pane, Some(state)),
                 );
                 for (process, record) in &state.records {
-                    let mark = self.record_mark(host, block, record);
+                    let mark = match record.state {
+                        ProgramState::Done => (settings.activity_in_tabs
+                            && settings.done.tabs
+                            && self.done_waiting(host, block, process, record, now))
+                        .then(|| (record.state, record.badge())),
+                        _ => self.record_mark(host, block, record),
+                    };
                     if mark.is_none()
                         && !(settings.include_idle && record.state == ProgramState::Idle)
                     {
@@ -376,15 +463,28 @@ impl Workspace {
                             .map_or_else(|| titles::program_icon(Some(state)), |app| app.icon),
                         mark,
                         state: record.state,
+                        at: record.updated_at.clone(),
+                        age: record
+                            .updated_secs()
+                            .filter(|_| record.state == ProgramState::Done)
+                            .map(|at| activity::ago(now - at)),
                     });
                 }
             }
         }
         rows.sort_by(|a, b| {
-            b.state.cmp(&a.state).then_with(|| {
-                (&a.title, a.host, &a.block, &a.process)
-                    .cmp(&(&b.title, b.host, &b.block, &b.process))
-            })
+            b.state
+                .cmp(&a.state)
+                // Finished programs, newest first; the server writes every time alike, so
+                // they order as text.
+                .then_with(|| match a.state {
+                    ProgramState::Done => b.at.cmp(&a.at),
+                    _ => std::cmp::Ordering::Equal,
+                })
+                .then_with(|| {
+                    (&a.title, a.host, &a.block, &a.process)
+                        .cmp(&(&b.title, b.host, &b.block, &b.process))
+                })
         });
         rows
     }
@@ -405,20 +505,51 @@ impl Workspace {
         for row in &rows {
             if last_group != Some(row.state) {
                 let name = row.state.name();
+                let done: Vec<DoneKey> = match row.state {
+                    ProgramState::Done => rows.iter().filter_map(Row::done_key).collect(),
+                    _ => Vec::new(),
+                };
                 list = list.child(
                     heading(name.to_owned(), theme)
                         .relative()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
                         .when(horizontal, |d| d.flex_none().py_0())
+                        .when(!horizontal, |d| d.child(div().flex_1()))
+                        .when(!done.is_empty(), |d| {
+                            d.child(
+                                small_icon_button(
+                                    "activity-clear-done",
+                                    "x",
+                                    theme.text_muted,
+                                    theme,
+                                    cx.listener(move |ws, _, _, cx| {
+                                        ws.clear_done(done.clone(), cx)
+                                    }),
+                                )
+                                .relative()
+                                .child(self.track_bounds("activity-clear-done".into(), cx))
+                                .tooltip(crate::ui::components::tooltip("Clear All Done", None)),
+                            )
+                        })
                         .child(self.track_bounds(format!("activity-group:{name}"), cx)),
                 );
                 last_group = Some(row.state);
             }
             let (host, session, block) = (row.host, row.session.clone(), row.block.clone());
             let id = format!("activity:{host}:{block}:{}", row.process);
+            // Where it runs, and for a finished program how long ago it finished.
+            let place = match &row.age {
+                Some(age) => format!("{} \u{b7} {age}", row.session_label),
+                None => row.session_label.clone(),
+            };
+            let done = row.done_key();
+            let clear_id = SharedString::from(format!("{id}:clear"));
             let summary = [
                 Some(row.title.clone()),
                 row.detail.clone(),
-                Some(row.session_label.clone()),
+                Some(place.clone()),
             ]
             .into_iter()
             .flatten()
@@ -486,7 +617,7 @@ impl Workspace {
                                         .overflow_hidden()
                                         .text_ellipsis()
                                         .whitespace_nowrap()
-                                        .child(row.session_label.clone()),
+                                        .child(place),
                                 )
                             })
                             .when_some(
@@ -518,6 +649,18 @@ impl Workspace {
                         row.mark
                             .map(|(state, badge)| activity_mark(state, badge, &motion, theme)),
                     )
+                    .children(done.map(|done| {
+                        small_icon_button(
+                            clear_id.clone(),
+                            "x",
+                            theme.text_muted,
+                            theme,
+                            cx.listener(move |ws, _, _, cx| ws.clear_done(vec![done.clone()], cx)),
+                        )
+                        .relative()
+                        .child(self.track_bounds(clear_id.to_string(), cx))
+                        .tooltip(crate::ui::components::tooltip("Clear", None))
+                    }))
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         ws.select_session(host, session.clone(), cx);
                         ws.hosts[host].handle.call(

@@ -67,7 +67,9 @@ pub fn group(path: &str) -> &'static str {
             "advanced"
         }
     } else if path.starts_with("notifications.") {
-        if path.matches('.').count() > 1 || matches!(field, "activity_in_tabs" | "include_idle") {
+        if path.matches('.').count() > 1
+            || matches!(field, "activity_in_tabs" | "include_idle" | "done_expiry")
+        {
             "program-activity"
         } else if field == "notice_position" {
             "in-app-notifications"
@@ -363,6 +365,11 @@ const NAMES: &[(&str, &str, &str)] = &[
         "Include idle processes in activity",
     ),
     (
+        "notifications.done_expiry",
+        "done-expiry",
+        "Hide finished programs after",
+    ),
+    (
         "notifications.system_notifications",
         "system-notifications",
         "Show desktop notifications",
@@ -605,6 +612,9 @@ pub fn choices(path: &str) -> Vec<Value> {
         ],
         "terminal.text_styles" => &["both", "bold_only", "italic_only", "neither"],
         "terminal.font_smoothing" => &["grayscale", "subpixel"],
+        "notifications.done_expiry" => &[
+            "never", "1_hour", "4_hours", "12_hours", "1_day", "3_days", "1_week",
+        ],
         "notifications.notice_position" => &[
             "top_left",
             "top_center",
