@@ -924,9 +924,16 @@ impl TerminalPane {
                     rounded,
                     shine: shine.filter(|_| selected),
                 };
-                view.update(cx, |view, cx| view.set(content, cx));
-                view.clone()
-                    .cached(gpui::StyleRefinement::default().size_full())
+                let version = view.update(cx, |view, _| view.set(content));
+                // The cached view is kept under its version, so a band that changed
+                // repaints in this draw and the rest replay.
+                div()
+                    .id(("row-band", version))
+                    .size_full()
+                    .child(
+                        view.clone()
+                            .cached(gpui::StyleRefinement::default().size_full()),
+                    )
                     .into_any_element()
             })
             .collect()

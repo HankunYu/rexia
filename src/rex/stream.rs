@@ -1044,6 +1044,64 @@ mod tests {
         state
     }
 
+    /// Frames built with shared rows must equal frames built from scratch, wherever the
+    /// output is cut into chunks.
+    #[test]
+    fn shared_rows_match_a_full_rebuild() {
+        let scripts: [&str; 6] = [
+            // Typing after wide characters, then more.
+            "\u{276f} \u{8fd9}\u{4e2a}\u{7248}\u{672c}\u{597d}\u{50cf}\u{6709}\u{95ee}\u{9898}abc\u{4e86}",
+            // A prompt redrawn in place, as line editors do.
+            "\r\x1b[2K> \u{8fd9}\u{4e2a}\r\x1b[2K> \u{8fd9}\u{4e2a}\u{7248}\u{672c}\r\x1b[2K> \u{8fd9}\u{4e2a}\u{7248}\u{672c}\u{597d}",
+            // Synchronized updates around a multi-row redraw.
+            "\x1b[?2026h\x1b[2A\r\x1b[J---\r\n> \u{6709}\u{95ee}\u{9898}\r\n---\x1b[?2026l\x1b[?2026h\x1b[2A\r\x1b[J---\r\n> \u{6709}\u{95ee}\u{9898}\u{5417}\r\n---\x1b[?2026l",
+            // Insert and delete characters, erase, backspace over a wide character.
+            "abc\u{4e2d}\u{6587}def\x1b[4D\x1b[2@\u{597d}\x1b[3P\x08\x08\x1b[K\u{4e86}x",
+            // Cursor addressing and scrolling.
+            "\x1b[1;1Hone\x1b[3;1H\u{4e09}\x1b[2;1Htwo\r\n\r\n\r\n\r\n\r\nfive\u{4e94}\x1b[1;1H\x1b[M\x1b[L\u{96f6}",
+            // Scroll regions.
+            "\x1b[2;4r\x1b[4;1Ha\r\nb\u{4e2d}\r\nc\r\nd\x1b[r\x1b[1;1H\u{5934}",
+        ];
+        let mut seed: u32 = 12345;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as usize % n.max(1)
+        };
+        for round in 0..300 {
+            let mut shared = stream_from(b"top\r\n", 24, 6);
+            let mut rebuilt = stream_from(b"top\r\n", 24, 6);
+            let _ = shared.frame().unwrap();
+            for step in 0..6 {
+                let script = scripts[next(scripts.len())].as_bytes();
+                let mut at = 0;
+                while at < script.len() {
+                    let end = (at + 1 + next(8)).min(script.len());
+                    shared.feed(&script[at..end]).unwrap();
+                    rebuilt.feed(&script[at..end]).unwrap();
+                    at = end;
+                    if next(3) == 0 {
+                        continue;
+                    }
+                    let a = shared.frame().unwrap().unwrap();
+                    rebuilt.last_rows = LastRows::default();
+                    let b = rebuilt.frame().unwrap().unwrap();
+                    for row in 0..a.lines.len() {
+                        assert_eq!(
+                            a.line_text(row),
+                            b.line_text(row),
+                            "round {round} step {step} row {row} after {:?}",
+                            String::from_utf8_lossy(&script[..end])
+                        );
+                        assert!(
+                            a.lines[row] == b.lines[row],
+                            "round {round} row {row} cells"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn unchanged_rows_are_shared_with_the_last_frame() {
         let mut state = stream_from(b"one\r\ntwo\r\nthree\r\n", 12, 4);

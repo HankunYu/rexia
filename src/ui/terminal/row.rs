@@ -9,7 +9,10 @@ use gpui::{
     SharedString, StrikethroughStyle, Styled, TextAlign, TextRun, UnderlineStyle, Window, canvas,
     fill, point, px, size,
 };
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 /// Rows per band.
 pub(super) const BAND: usize = 16;
@@ -62,14 +65,27 @@ impl PartialEq for BandContent {
 #[derive(Default)]
 pub(super) struct RowBand {
     content: Option<BandContent>,
+    version: u64,
 }
 
+/// The next band version; no two bands ever share one.
+static NEXT_VERSION: AtomicU64 = AtomicU64::new(1);
+
 impl RowBand {
-    pub fn set(&mut self, content: BandContent, cx: &mut Context<Self>) {
+    /// Draw `content` from now on. Returns the band's version, which changes whenever what
+    /// it draws does.
+    ///
+    /// Bands are set while their pane renders, and GPUI holds a notification sent during a
+    /// draw until the next one, so notifying here would leave the band replaying its old
+    /// rows for a frame, or for as long as nothing else redraws. The version goes into the
+    /// id the band's cached view is kept under instead: a changed band misses its cache in
+    /// the draw that changed it.
+    pub fn set(&mut self, content: BandContent) -> u64 {
         if self.content.as_ref() != Some(&content) {
             self.content = Some(content);
-            cx.notify();
+            self.version = NEXT_VERSION.fetch_add(1, Ordering::Relaxed);
         }
+        self.version
     }
 }
 
