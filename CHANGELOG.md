@@ -43,6 +43,9 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   only pane left no way to dock it again, and every split stayed floating.
 - An image a program shows over several rows of placeholder cells, as inline
   image previews do, no longer has a line across it at every row.
+- Rexia opens its window from a terminal that doesn't name a display, using
+  `wayland-0` as other Wayland apps do. With no display at all it says so and
+  exits, instead of running on without a window.
 
 ## [0.8.0] - 2026-12-21
 

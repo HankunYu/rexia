@@ -5,12 +5,16 @@ use crate::{
     settings::{self, HostConfig, Settings},
     ui::{icons::Assets, theme::Theme, workspace::Workspace},
 };
+use anyhow::Context as _;
 use clap::Parser;
 use gpui::{
     App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions,
     px, size,
 };
-use std::path::PathBuf;
+use std::{
+    os::unix::fs::FileTypeExt,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, Parser)]
 #[command(version, about = "A Rex client for Linux, themed by Noctalia")]
@@ -43,12 +47,39 @@ fn template_path() -> PathBuf {
     })
 }
 
+/// Name a display when the environment doesn't, as in a terminal whose server started
+/// outside the graphical session. Without one GPUI would run on with no window.
+fn name_display() -> anyhow::Result<()> {
+    let named = |key| std::env::var_os(key).is_some_and(|value| !value.is_empty());
+    if ["WAYLAND_DISPLAY", "DISPLAY", "ZED_HEADLESS"]
+        .into_iter()
+        .any(named)
+    {
+        return Ok(());
+    }
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let display = runtime
+        .and_then(|directory| default_display(&directory))
+        .context("no display to open a window on: set WAYLAND_DISPLAY or DISPLAY")?;
+    // SAFETY: this runs before rexia starts any threads.
+    unsafe { std::env::set_var("WAYLAND_DISPLAY", display) };
+    Ok(())
+}
+
+/// The display Wayland clients use when none is named, if a compositor has its socket there.
+fn default_display(runtime: &Path) -> Option<&'static str> {
+    const NAME: &str = "wayland-0";
+    let socket = std::fs::metadata(runtime.join(NAME)).ok()?;
+    socket.file_type().is_socket().then_some(NAME)
+}
+
 pub fn run() -> anyhow::Result<()> {
     let options = Options::parse();
     if options.noctalia_template {
         print!("{}", noctalia::template_registration(&template_path()));
         return Ok(());
     }
+    name_display()?;
     let path = options
         .config
         .clone()
@@ -156,4 +187,21 @@ pub fn open_workspace(
             })
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_display_needs_a_socket() {
+        let runtime = tempfile::tempdir().unwrap();
+        assert_eq!(default_display(runtime.path()), None);
+        let path = runtime.path().join("wayland-0");
+        std::fs::write(&path, "").unwrap();
+        assert_eq!(default_display(runtime.path()), None);
+        std::fs::remove_file(&path).unwrap();
+        let _socket = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        assert_eq!(default_display(runtime.path()), Some("wayland-0"));
+    }
 }
