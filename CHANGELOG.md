@@ -7,6 +7,17 @@ and Rexia adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- In-app updates. Rexia no longer checks GitHub for a newer release, offers or
+  installs one, or makes any request for updates. Check for Updates, Install
+  Update and Report Update Status (`client.update.check`, `.accept` and
+  `.status`), Settings › Notifications › Updates, the `rexia-install-update`
+  helper with its polkit action, and `/usr/share/rexia/package-format` are
+  gone. An `update_checks` line left in the settings file is ignored.
+- Releases no longer sign their `SHA256SUMS` with minisign; only the updater
+  read the signature.
+
 ### Fixed
 
 - Typing, scrolling and moving the mouse in a terminal on a distant host no

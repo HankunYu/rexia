@@ -141,27 +141,6 @@ pub const ACTIONS: &[ActionDef] = &[
         []
     ),
     action!(
-        "client.update.check",
-        "Check for Updates",
-        "App",
-        "update check version new release upgrade",
-        []
-    ),
-    action!(
-        "client.update.accept",
-        "Install Update",
-        "App",
-        "update install retry relaunch upgrade",
-        []
-    ),
-    action!(
-        "client.update.status",
-        "Report Update Status",
-        "App",
-        "update status version install state",
-        []
-    ),
-    action!(
         "client.server.restart",
         "Restart Server…",
         "App",

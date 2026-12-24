@@ -659,11 +659,6 @@ impl Workspace {
     /// Change settings, apply them to what's on screen, and save them.
     pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         change(&mut self.settings);
-        if let Some(updater) = self.updater(cx) {
-            updater.update(cx, |updater, cx| {
-                updater.configure(&self.settings, &self.state, cx)
-            });
-        }
         self.apply_settings(cx);
         self.save_settings();
         cx.notify();
@@ -2448,7 +2443,6 @@ impl Workspace {
     fn notifications_section(&self, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let n = &self.settings.notifications;
         let in_app = vec![self.notice_position_row(theme, cx)];
-        let updates = self.update_rows(theme, cx);
         let mut activity = vec![
             self.toggle_row(
                 "activity-tabs",
@@ -2628,7 +2622,6 @@ impl Workspace {
             settings_group(Some("Program Activity"), activity, theme),
             settings_group(Some("Each State"), states, theme),
             settings_group(Some("System Notifications"), system, theme),
-            settings_group(Some("Updates"), updates, theme),
         ]
     }
 

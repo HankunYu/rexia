@@ -23,21 +23,6 @@ contents:
       mode: 0755
   - src: usr/share/polkit-1/actions/dev.hackr.rexia.bind-port.policy
     dst: /usr/share/polkit-1/actions/dev.hackr.rexia.bind-port.policy
-  - src: usr/libexec/rexia-install-update
-    dst: /usr/libexec/rexia-install-update
-    file_info:
-      mode: 0755
-  - src: usr/share/polkit-1/actions/dev.hackr.rexia.install-update.policy
-    dst: /usr/share/polkit-1/actions/dev.hackr.rexia.install-update.policy
-  - src: package-format/deb
-    dst: /usr/share/rexia/package-format
-    packager: deb
-  - src: package-format/rpm
-    dst: /usr/share/rexia/package-format
-    packager: rpm
-  - src: package-format/pacman
-    dst: /usr/share/rexia/package-format
-    packager: archlinux
   - src: usr/share/applications/dev.hackr.rexia.desktop
     dst: /usr/share/applications/dev.hackr.rexia.desktop
   - src: usr/share/icons/hicolor/scalable/apps/dev.hackr.rexia.svg

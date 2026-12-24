@@ -85,7 +85,6 @@ pub fn run() -> anyhow::Result<()> {
             cx.set_global(Theme::resolve(&noctalia::load(), &settings.themes));
             gpui_wgpu::set_backdrop_blur_style(crate::compositor_blur::detect());
             cx.set_global(font_metrics);
-            crate::ui::workspace::updates::Updater::global(&settings, &state, cx);
             // rexia quits when its last window closes.
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

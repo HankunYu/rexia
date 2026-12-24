@@ -67,19 +67,6 @@ case "$package" in
     test -x /usr/libexec/rexia-bind-port
     test -f /usr/share/polkit-1/actions/dev.hackr.rexia.bind-port.policy
     test -f /usr/share/applications/dev.hackr.rexia.desktop
-    test -x /usr/libexec/rexia-install-update
-    test -f /usr/share/polkit-1/actions/dev.hackr.rexia.install-update.policy
-    case "$package" in
-      *.deb) expected=deb ;;
-      *.rpm) expected=rpm ;;
-      *) expected=pacman ;;
-    esac
-    test "$(cat /usr/share/rexia/package-format)" = "$expected"
-    # The helper refuses an update that isn't signed with rexia's key.
-    if printf 'not a release' | /usr/libexec/rexia-install-update 2>/dev/null; then
-      echo "rexia-install-update accepted an unsigned update." >&2
-      exit 1
-    fi
     ;;
 esac
 

@@ -88,8 +88,6 @@ rustPlatform.buildRustPackage {
   postInstall = ''
     install -d $out/libexec $out/share/polkit-1/actions
     mv $out/bin/rexia-bind-port $out/libexec/rexia-bind-port
-    # Nix installs update through Nix, never through rexia's package helper.
-    rm $out/bin/rexia-install-update
     substitute resources/dev.hackr.rexia.bind-port.policy \
       $out/share/polkit-1/actions/dev.hackr.rexia.bind-port.policy \
       --replace-fail /usr/libexec/rexia-bind-port "$out/libexec/rexia-bind-port"

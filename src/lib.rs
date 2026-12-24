@@ -12,4 +12,3 @@ pub mod settings_index;
 pub mod sound;
 pub mod themes;
 pub mod ui;
-pub mod update;

@@ -139,10 +139,8 @@ jobs:
     if: github.ref_type == 'tag'
     needs: test
     runs-on: [self-hosted, Linux, X64]
-    # A fresh container, so the signing key and tools don't stay on the runner.
+    # A fresh container, so the tools don't stay on the runner.
     container: ubuntu:24.04
-    # The signing key is a secret of the release environment, which only v* tags reach.
-    environment: release
     permissions:
       contents: write
     steps:
@@ -150,7 +148,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates gh minisign
+            ca-certificates gh
 
       - uses: actions/download-artifact@v8
         with:
@@ -161,21 +159,6 @@ jobs:
       - name: Write checksums
         working-directory: dist
         run: sha256sum -- * > SHA256SUMS
-
-      # rexia's updater installs only what this signature vouches for. The trusted
-      # comment carries the version, and is signed with the file.
-      - name: Sign checksums
-        working-directory: dist
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          key=$(mktemp)
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
-          minisign -S -s "$key" -m SHA256SUMS -t "rexia ${TAG#v}"
-          # The release key in src/update/keys.rs, so a wrong secret fails here.
-          minisign -V -P RWTvdBtBZudB+iwXajT41v6fl6qnpeNDspq6PFS9SaOaaunCpWdq6RzM -m SHA256SUMS
 
       - name: Create the release
         env:

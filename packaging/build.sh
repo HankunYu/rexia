@@ -61,14 +61,6 @@ stage_common "$stage/usr"
 install -Dm755 -s target/release/rexia-bind-port "$stage/usr/libexec/rexia-bind-port"
 install -Dm644 resources/dev.hackr.rexia.bind-port.policy \
   "$stage/usr/share/polkit-1/actions/dev.hackr.rexia.bind-port.policy"
-install -Dm755 -s target/release/rexia-install-update "$stage/usr/libexec/rexia-install-update"
-install -Dm644 resources/dev.hackr.rexia.install-update.policy \
-  "$stage/usr/share/polkit-1/actions/dev.hackr.rexia.install-update.policy"
-# Each package names its own format, so rexia updates through the right package manager.
-mkdir -p "$stage/package-format"
-for format in deb rpm pacman; do
-  printf '%s\n' "$format" >"$stage/package-format/$format"
-done
 desktop-file-validate "$stage/usr/share/applications/dev.hackr.rexia.desktop"
 
 for format in deb rpm archlinux; do

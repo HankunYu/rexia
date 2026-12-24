@@ -73,20 +73,6 @@ for x86_64 and aarch64. On NixOS or with Nix, run `nix run github:hackrdotsh/rex
 Rexia needs a Wayland or X11 session with Vulkan, and a running Rex server. It
 never starts or stops one.
 
-### Updates
-
-Once a day, Rexia checks GitHub for a newer release. When there is one, a
-notice at the bottom right offers it. Nothing downloads until you choose
-Install. The AppImage replaces itself. The `.deb`, `.rpm`, and Arch Linux
-packages install the update with your package manager after an administrator
-password prompt. A Nix install only says that an update is out. Dismissing an
-offer hides that version until a newer one comes out.
-
-A check downloads the latest release's `SHA256SUMS` and its signature, with a
-plain `rexia` User-Agent, so GitHub sees your address but nothing else. Turn
-checks off in Settings › Notifications › Updates; Rexia then makes no requests
-for updates. Check for Updates in the command palette checks right away.
-
 ## Development requirements
 
 - Nix with flakes, and direnv with nix-direnv for automatic shell loading.
@@ -143,34 +129,6 @@ with a `SHA256SUMS` file. The x86_64 jobs and the publish job run on a self-host
 labeled `self-hosted`, `Linux`, and `X64`, which needs Docker for their containers; the
 aarch64 jobs run on GitHub's arm64 runners. Tags with a hyphen, such as `v0.2.0-beta.1`, become
 prereleases, which the install script skips.
-
-### Release signing
-
-The publish job signs each release's `SHA256SUMS` with
-[minisign](https://jedisct1.github.io/minisign/), putting `rexia VERSION` in the
-signed trusted comment, and attaches `SHA256SUMS.minisig`. The secret key is the
-`MINISIGN_SECRET_KEY` secret of the `release` environment, which only `v*` tags
-can use. Rexia trusts the release key and an offline backup key, both in
-`src/update/keys.rs`. To rotate, sign with the backup key, and replace the lost
-key with a new backup in a release signed by it.
-
-Check a release by hand with:
-
-```sh
-minisign -V -P RWTvdBtBZudB+iwXajT41v6fl6qnpeNDspq6PFS9SaOaaunCpWdq6RzM -m SHA256SUMS
-```
-
-### Package updates
-
-`rexia-install-update` installs a package update as root, through the
-`dev.hackr.rexia.install-update` polkit action. It takes no arguments. Rexia
-streams it the release's `SHA256SUMS`, signature, and package. It installs only
-when the signature checks against the keys built into it, the version is newer
-than its own, and the package is the one `SHA256SUMS` lists for the format in
-`/usr/share/rexia/package-format`. It keeps the package in a root-owned
-directory under `/var/cache/rexia-update` while it checks and installs it. The
-packages install the helper, its policy, and the format file. A package built
-some other way has no format file, so Rexia only says that an update is out.
 
 ### Privileged local ports
 

@@ -1002,9 +1002,6 @@ impl Workspace {
                 ));
             }
             "client.server.restart" => self.ask_restart_server(cx).map_err(refused)?,
-            "client.update.check" => self.check_for_update(cx).map_err(refused)?,
-            "client.update.accept" => self.accept_update(cx).map_err(refused)?,
-            "client.update.status" => return Ok(self.update_status(cx)),
             "client.shortcuts.edit" => self.edit_shortcuts(window, cx),
             "client.agents.setup" => self.setup_agents(None, cx),
             "client.quick_look" => self.quick_look(cx).map_err(refused)?,

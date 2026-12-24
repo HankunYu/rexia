@@ -764,8 +764,6 @@ pub struct NotificationSettings {
     pub tailscale_sign_in: bool,
     pub tailscale_approval: bool,
     pub tailscale_failures: bool,
-    /// Ask GitHub once a day whether a newer rexia is out.
-    pub update_checks: bool,
     pub working: StateActivity,
     pub blocked: StateActivity,
     pub error: StateActivity,
@@ -785,7 +783,6 @@ impl Default for NotificationSettings {
             tailscale_sign_in: true,
             tailscale_approval: true,
             tailscale_failures: true,
-            update_checks: true,
             notice_position: NoticePosition::BottomCenter,
             working: StateActivity {
                 tabs: true,
@@ -866,8 +863,6 @@ pub struct State {
     /// Muted tabs, by host ID: their window IDs. A muted tab sends no notifications or
     /// sounds and adds nothing to the launcher badge.
     pub muted_tabs: std::collections::BTreeMap<String, Vec<String>>,
-    /// The newest update the user dismissed; rexia doesn't offer it again, only a newer one.
-    pub dismissed_update: Option<String>,
     pub sidebar: SidebarSettings,
 }
 
